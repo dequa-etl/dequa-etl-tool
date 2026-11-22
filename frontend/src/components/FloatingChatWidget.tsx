@@ -82,7 +82,7 @@ const MarkdownText: React.FC<{ text: string }> = ({ text }) => {
           const codeContent = lines.slice(1, lines.length - 1).join('\n');
           return (
             <div key={index} className="my-2 rounded-lg overflow-hidden bg-slate-950 dark:bg-slate-900 border border-slate-800 dark:border-slate-700/60 font-mono text-[10px] text-slate-200">
-              <div className="flex justify-between items-center px-3 py-1 bg-slate-900 dark:bg-slate-955 text-slate-400 text-[8px] uppercase tracking-wider select-none border-b border-slate-800">
+              <div className="flex justify-between items-center px-3 py-1 bg-slate-900 dark:bg-slate-950 text-slate-400 text-[8px] uppercase tracking-wider select-none border-b border-slate-800">
                 <span>{language}</span>
               </div>
               <pre className="p-2.5 overflow-x-auto leading-relaxed">
@@ -143,8 +143,8 @@ const MarkdownText: React.FC<{ text: string }> = ({ text }) => {
           };
 
           const getStatusColor = (cell: string): string => {
-            if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-650 dark:text-red-400 font-semibold';
-            if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) return 'text-emerald-650 dark:text-emerald-400 font-semibold';
+            if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-600 dark:text-red-400 font-semibold';
+            if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) return 'text-emerald-600 dark:text-emerald-400 font-semibold';
             if (cell.includes('⚠️') || cell.toLowerCase().includes('warn')) return 'text-amber-600 dark:text-amber-400 font-semibold';
             if (cell.includes('(Missing)')) return 'text-slate-400 dark:text-slate-500 italic';
             return '';
@@ -595,7 +595,7 @@ export const FloatingChatWidget: React.FC<{
                 <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm border transition-all duration-200 ${
                   msg.role === 'user'
                     ? 'bg-gradient-to-br from-indigo-600 to-blue-600 text-white border-transparent rounded-tr-sm'
-                    : 'bg-slate-50/90 dark:bg-slate-800/90 text-slate-900 dark:text-slate-200 border-slate-150 dark:border-slate-750 rounded-tl-sm'
+                    : 'bg-slate-50/90 dark:bg-slate-800/90 text-slate-900 dark:text-slate-200 border-slate-200 dark:border-slate-700 rounded-tl-sm'
                 }`}>
                   <MarkdownText text={msg.text} />
                 </div>
@@ -694,7 +694,7 @@ export const FloatingChatWidget: React.FC<{
               onHide();
             }}
             title="Hide chat widget button completely"
-            className={`flex items-center justify-center h-8 w-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-750 shadow-md hover:scale-110 active:scale-95 cursor-pointer transition-all duration-200 ${
+            className={`flex items-center justify-center h-8 w-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-md hover:scale-110 active:scale-95 cursor-pointer transition-all duration-200 ${
               isHovered 
                 ? 'opacity-100 translate-x-0 pointer-events-auto' 
                 : 'opacity-0 translate-x-2 pointer-events-none'

@@ -190,7 +190,7 @@ const parseInlineMarkdown = (text: string): React.ReactNode[] => {
     }
     if (part.startsWith('*') && part.endsWith('*')) {
       return (
-        <em key={index} className="italic text-slate-800 dark:text-slate-250">
+        <em key={index} className="italic text-slate-800 dark:text-slate-200">
           {part.slice(1, -1)}
         </em>
       );
@@ -215,7 +215,7 @@ const renderMarkdown = (text: string): React.ReactNode[] => {
         <div key={`table-${keyIndex}`} className="overflow-x-auto my-3 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-205 font-semibold">
+              <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold">
                 {headers.map((cell, idx) => (
                   <th key={idx} className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
                     {parseInlineMarkdown(cell)}
@@ -227,7 +227,7 @@ const renderMarkdown = (text: string): React.ReactNode[] => {
               {rows.map((rowCells, rowIdx) => (
                 <tr key={rowIdx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                   {rowCells.map((cell, cellIdx) => {
-                    let cellClass = "px-3 py-2 text-slate-650 dark:text-slate-300 whitespace-nowrap";
+                    let cellClass = "px-3 py-2 text-slate-600 dark:text-slate-300 whitespace-nowrap";
                     if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) {
                       cellClass = "px-3 py-2 text-red-600 dark:text-red-400 font-semibold whitespace-nowrap";
                     } else if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) {
@@ -326,7 +326,7 @@ const renderMarkdown = (text: string): React.ReactNode[] => {
     }
     if (line.startsWith('#### ')) {
       elements.push(
-        <h4 key={i} className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-405 mt-4 mb-1.5">
+        <h4 key={i} className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mt-4 mb-1.5">
           {parseInlineMarkdown(line.substring(5))}
         </h4>
       );
@@ -349,7 +349,7 @@ const renderMarkdown = (text: string): React.ReactNode[] => {
     if (numberedMatch) {
       elements.push(
         <div key={i} className="flex items-start gap-3 my-2.5 pl-2">
-          <span className="flex items-center justify-center h-5 w-5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-150 dark:border-indigo-900/40 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5 select-none">
+          <span className="flex items-center justify-center h-5 w-5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/40 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5 select-none">
             {numberedMatch[1]}
           </span>
           <span className="text-slate-700 dark:text-slate-300 text-sm leading-relaxed">
@@ -828,7 +828,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
 
           {/* Metadata Cards */}
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3.5 rounded-xl flex items-center gap-3 shadow-card hover:shadow-elevated transition-shadow duration-200">
               <div className="h-8 w-8 rounded-lg bg-indigo-50 flex items-center justify-center icon-glow-purple shrink-0">
                 <Clock className="text-indigo-600" size={16} />
@@ -989,7 +989,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {/* Missing in Target */}
                   <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3.5 rounded-xl shadow-card hover:shadow-elevated transition-shadow duration-200 flex flex-col gap-2.5">
                     <div className="flex items-center gap-2.5">
@@ -1074,7 +1074,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                     Execution Progress
                   </span>
                 </div>
-                <span className="text-xs font-semibold text-blue-750 dark:text-blue-405">
+                <span className="text-xs font-semibold text-blue-700 dark:text-blue-400">
                   {getRemainingTimeText()}
                 </span>
               </div>
@@ -1294,7 +1294,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                         <Database size={12} className="text-slate-400" />
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Structure</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         {structureMs.map((m, i) => (
                           <div key={i} className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${m.is_anomaly
                               ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40'
@@ -1780,19 +1780,19 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                             <td className="p-3 text-indigo-600 font-bold flex items-center gap-1.5">
                               {sample.column}
                               {isPii && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-650 dark:text-blue-400 border border-blue-200 dark:border-blue-900/50" title="Sensitive column masked automatically">
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900/50" title="Sensitive column masked automatically">
                                   <Lock size={8} /> PII
                                 </span>
                               )}
                             </td>
-                            <td className="p-3 text-center text-red-650 bg-red-50/50 dark:bg-red-950/20 font-bold">{maskValue(sample.source_value, sample.column)}</td>
+                            <td className="p-3 text-center text-red-600 bg-red-50/50 dark:bg-red-950/20 font-bold">{maskValue(sample.source_value, sample.column)}</td>
                             <td className="p-3 text-center text-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/20 font-bold">{maskValue(sample.target_value, sample.column)}</td>
                             <td className="p-3 text-center text-slate-500 dark:text-slate-400 text-[10px] uppercase font-sans font-semibold">
                               {sample.type || 'Value Drift'}
                             </td>
                             <td className="p-3 text-right font-sans">
                               {isAcked ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-205/20">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200/20">
                                   <ShieldCheck size={11} />
                                   Acknowledged
                                 </span>
@@ -1802,7 +1802,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                                     setSelectedSample(sample);
                                     setAckModalOpen(true);
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold rounded bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/30 text-slate-700 dark:text-slate-300 hover:text-indigo-650 dark:hover:text-indigo-400 border border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-900 transition-all"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold rounded bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/30 text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-900 transition-all"
                                 >
                                   <EyeOff size={11} />
                                   Dismiss
@@ -1827,7 +1827,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                     🛡️ Acknowledged Ignore Library
                     {acknowledgedAnomalies.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-650 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         {acknowledgedAnomalies.length}
                       </span>
                     )}
@@ -1836,7 +1836,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 </div>
 
                 {acknowledgedAnomalies.length === 0 ? (
-                  <div className="p-4 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-150 dark:border-slate-700/50 text-center font-sans">
+                  <div className="p-4 bg-slate-50 dark:bg-slate-800/30 rounded-xl border border-slate-200 dark:border-slate-700/50 text-center font-sans">
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       No anomalies currently ignored for this pipeline. Dismiss discrepant keys above to exclude them from alerts.
                     </p>
@@ -1866,7 +1866,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                                 <span className="text-[10px] text-slate-400 italic">All Columns</span>
                               )}
                             </td>
-                            <td className="p-2.5 text-slate-650 dark:text-slate-300 max-w-[200px] truncate font-sans" title={ack.reason}>
+                            <td className="p-2.5 text-slate-600 dark:text-slate-300 max-w-[200px] truncate font-sans" title={ack.reason}>
                               {ack.reason || <span className="text-[10px] text-slate-400 italic">No reason provided</span>}
                             </td>
                             <td className="p-2.5 text-slate-500 dark:text-slate-400 text-[10px] font-sans">
@@ -1875,7 +1875,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                             <td className="p-2.5 text-right font-sans">
                               <button
                                 onClick={() => handleRevoke(ack.id)}
-                                className="p-1 rounded text-red-500 hover:text-red-750 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all"
+                                className="p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all"
                                 title="Revoke ignore rule"
                               >
                                 <Trash2 size={13} />
@@ -1902,7 +1902,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                 <button
                   onClick={handleDiagnose}
                   disabled={diagnosing}
-                  className="flex items-center gap-2 bg-indigo-650 hover:bg-indigo-700 disabled:bg-indigo-850 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-all shrink-0 font-sans shadow-sm"
+                  className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-800 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-all shrink-0 font-sans shadow-sm"
                 >
                   {diagnosing ? (
                     <>
@@ -1928,7 +1928,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
           {aiRca && parsedRcaSections && (
             <div className="space-y-4 font-sans">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-450">AI Remediation Diagnosis</h3>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">AI Remediation Diagnosis</h3>
                 <button
                   onClick={handleCopy}
                   className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-all font-medium border border-slate-200 dark:border-slate-700 cursor-pointer"
@@ -1947,7 +1947,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                         <Sparkles size={15} className="animate-pulse" />
                         <span className="text-xs font-bold uppercase tracking-wider">What Went Wrong (Plain English)</span>
                       </div>
-                      <div className="text-slate-750 dark:text-slate-300 text-xs leading-relaxed space-y-1.5">
+                      <div className="text-slate-700 dark:text-slate-300 text-xs leading-relaxed space-y-1.5">
                         {parsedRcaSections.renderedExplanation}
                       </div>
                     </div>
@@ -1956,8 +1956,8 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                   {/* 2. Suggested SQL fixes (with copyable code blocks) */}
                   {parsedRcaSections.renderedFixActions && (
                     <div className="space-y-2">
-                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">AI-Suggested Remediation Actions</h4>
-                      <div className="bg-white dark:bg-slate-900/10 p-6 rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm text-xs text-slate-750 dark:text-slate-300">
+                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">AI-Suggested Remediation Actions</h4>
+                      <div className="bg-white dark:bg-slate-900/10 p-6 rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm text-xs text-slate-700 dark:text-slate-300">
                         {parsedRcaSections.renderedFixActions}
                       </div>
                     </div>
@@ -1966,10 +1966,10 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                   {/* 3. Technical Diagnosis (if present) */}
                   {(parsedRcaSections.renderedGeneralDiagnosis || parsedRcaSections.renderedMismatchedRecords) && (
                     <div className="space-y-2">
-                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">Technical Root Cause Details</h4>
+                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Technical Root Cause Details</h4>
                       <div className="bg-slate-50 dark:bg-slate-800/20 p-6 rounded-2xl border border-slate-200 dark:border-slate-800/60 shadow-inner space-y-3">
                         {parsedRcaSections.renderedGeneralDiagnosis && (
-                          <div className="text-xs text-slate-650 dark:text-slate-300 space-y-1.5">
+                          <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
                             {parsedRcaSections.renderedGeneralDiagnosis}
                           </div>
                         )}
@@ -1985,7 +1985,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
               ) : (
                 /* Fallback to legacy/unstructured flat rendering if not partitioned */
                 <div className="ai-remediation-box p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-elevated bg-white dark:bg-slate-900">
-                  <div className="flex gap-3 mb-4 border-b border-indigo-100 dark:border-indigo-850 pb-3">
+                  <div className="flex gap-3 mb-4 border-b border-indigo-100 dark:border-indigo-800 pb-3">
                     <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center border border-indigo-200 dark:border-indigo-900 text-indigo-600 dark:text-indigo-400 font-bold">
                       AI
                     </div>
@@ -1994,7 +1994,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                       <span className="text-slate-500 dark:text-slate-400 block text-xs">Diagnostic reports generated successfully.</span>
                     </div>
                   </div>
-                  <div className="space-y-2 prose prose-slate dark:prose-invert max-w-none text-xs text-slate-750 dark:text-slate-300">
+                  <div className="space-y-2 prose prose-slate dark:prose-invert max-w-none text-xs text-slate-700 dark:text-slate-300">
                     {parsedRcaSections.renderedFallback}
                   </div>
                 </div>
@@ -2007,7 +2007,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
             <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in font-sans">
               <div className="bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full border border-slate-200 dark:border-slate-700 shadow-2xl p-6 transform scale-100 transition-all">
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900 flex items-center justify-center text-indigo-650 dark:text-indigo-400">
+                  <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
                     <AlertCircle size={20} />
                   </div>
                   <div>
@@ -2024,7 +2024,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                     </div>
                     <div className="flex justify-between text-slate-500">
                       <span>Drifted Column:</span>
-                      <span className="font-bold text-indigo-650 dark:text-indigo-400">{selectedSample.column}</span>
+                      <span className="font-bold text-indigo-600 dark:text-indigo-400">{selectedSample.column}</span>
                     </div>
                     <div className="flex justify-between text-slate-500">
                       <span>Discrepancy:</span>
@@ -2033,7 +2033,7 @@ export const AIDiagnosticsDrawer: React.FC<DrawerProps> = ({ job, pipelineName, 
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-650 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
                       Acknowledge Reason (Optional)
                     </label>
                     <textarea

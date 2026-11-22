@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Community Discussions
+    url: https://github.com/dequa-etl/dequa-etl-tool/discussions
+    about: Ask questions, share architectures, and discuss roadmap ideas.
+  - name: 🛡️ Security Vulnerability Reporting
+    url: https://github.com/dequa-etl/dequa-etl-tool/security/policy
+    about: Privately report a security issue to our DevSecOps team.
+  - name: 📖 Documentation & Guides
+    url: https://github.com/dequa-etl/dequa-etl-tool/tree/main/docs
+    about: Browse operational runbooks, API references, and quickstarts.

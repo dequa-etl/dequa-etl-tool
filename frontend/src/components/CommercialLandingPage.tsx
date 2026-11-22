@@ -342,7 +342,7 @@ export const CommercialLandingPage: React.FC<CommercialLandingPageProps> = ({
                   <span className="text-sm font-semibold text-slate-300">Enterprise Data Quality Score (DQS)</span>
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">98.6% PLATINUM</span>
                 </div>
-                <div className="grid grid-cols-2 gap-4 mt-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
                   <div className="p-4 rounded-lg bg-slate-900 border border-slate-800">
                     <span className="text-xs text-slate-400">Total Validations</span>
                     <p className="text-2xl font-bold text-white mt-1">24,580</p>
@@ -1183,7 +1183,7 @@ WHERE tax_amount IS NULL
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-300 mb-1">Company</label>
                       <input

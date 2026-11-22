@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import {
+import { HeartPulse, RefreshCw,
   ArrowLeftRight, Plus, Trash2, Loader2, X, Play,
   CheckCircle, AlertTriangle, History, Zap, Clock
 } from 'lucide-react';
@@ -443,7 +443,7 @@ export const ReverseEtlManager: React.FC = () => {
                     </span>
                     <span className="text-[10px] text-slate-400">{new Date(log.started_at).toLocaleString()}</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-center">
                     {[['Processed', log.records_processed], ['Succeeded', log.records_succeeded], ['Failed', log.records_failed]].map(([k, v]) => (
                       <div key={k as string}>
                         <p className="text-sm font-bold text-slate-800 dark:text-slate-200">{Number(v).toLocaleString()}</p>

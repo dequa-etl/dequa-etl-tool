@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import {
+import { AlertCircle,
   AlertTriangle, Clock, CheckCircle2, UserPlus, RefreshCw,
   ExternalLink, ShieldAlert, Search, AlertOctagon,
   X, Sparkles, Loader2, ShieldCheck,
@@ -1362,7 +1362,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
               </button>
             </div>
             <form onSubmit={handleCreateIncident} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pipeline ID <span className="text-red-500">*</span></label>
                   <input type="number" required placeholder="e.g. 42"

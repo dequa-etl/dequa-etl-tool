@@ -1,7 +1,7 @@
 import { TabularDataDiffModal } from './TabularDataDiffModal';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
-import {
+import { BarChart3,
   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
   Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown, ArrowUp, ArrowDown,
   Check, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw, Trash2, Clock,
@@ -1175,7 +1175,7 @@ export const ValidationHistory: React.FC<Props> = ({
                           e.stopPropagation();
                           handleToggleSelect(job.id);
                         }}
-                        className="mt-1 rounded border-slate-300 dark:border-slate-750 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer h-4 w-4"
+                        className="mt-1 rounded border-slate-300 dark:border-slate-700 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer h-4 w-4"
                       />
                     )}
                     <div className="flex-1 flex items-start justify-between gap-4 min-w-0">
@@ -1218,7 +1218,7 @@ export const ValidationHistory: React.FC<Props> = ({
                               <span className="truncate max-w-[150px]">{job.current_step || 'Initializing...'}</span>
                               <span>{job.progress_percent ?? 0}%</span>
                             </div>
-                            <div className="w-full bg-slate-100 dark:bg-slate-805 rounded-full h-1.5 overflow-hidden">
+                            <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
                               <div 
                                 className="bg-blue-500 h-1.5 rounded-full transition-all duration-500 ease-out" 
                                 style={{ width: `${job.progress_percent ?? 0}%` }}
@@ -1333,7 +1333,7 @@ export const ValidationHistory: React.FC<Props> = ({
                       onClick={() => setCurrentPage(page as number)}
                       className={`h-8 w-8 rounded-lg text-xs font-semibold transition-all ${currentPage === page
                           ? 'bg-blue-600 text-white shadow-sm'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-150 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800'
                         }`}
                     >
                       {page}
@@ -1548,7 +1548,7 @@ export const ValidationHistory: React.FC<Props> = ({
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap select-none" onClick={(e) => e.stopPropagation()}>
                         {pipelineById.get(job.pipeline_id)?.is_private ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 border border-amber-250 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 border border-amber-200 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/50">
                             <Lock size={10} /> Private
                           </span>
                         ) : (
@@ -1587,11 +1587,11 @@ export const ValidationHistory: React.FC<Props> = ({
                                   Running
                                 </span>
                                 <div className="space-y-0.5">
-                                  <div className="flex justify-between text-[9px] text-slate-450 dark:text-slate-400">
+                                  <div className="flex justify-between text-[9px] text-slate-400 dark:text-slate-400">
                                     <span className="truncate max-w-[100px]">{job.current_step || 'Processing...'}</span>
                                     <span>{job.progress_percent ?? 0}%</span>
                                   </div>
-                                  <div className="w-full bg-slate-100 dark:bg-slate-805 rounded-full h-1 overflow-hidden">
+                                  <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1 overflow-hidden">
                                     <div 
                                       className="bg-blue-500 h-1 rounded-full transition-all duration-500 ease-out" 
                                       style={{ width: `${job.progress_percent ?? 0}%` }}

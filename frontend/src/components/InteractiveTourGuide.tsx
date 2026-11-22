@@ -188,7 +188,7 @@ export const InteractiveTourGuide: React.FC<InteractiveTourGuideProps> = ({
         </div>
 
         {/* Journey Selector Tabs */}
-        <div className="grid grid-cols-3 p-3 gap-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 p-3 gap-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
           {JOURNEYS.map(j => (
             <button
               key={j.id}

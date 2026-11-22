@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import {
+import { Sparkles, ShieldAlert,
   Search, Database, User, Shield, CheckCircle, XCircle, AlertTriangle,
   Layers, ArrowRight, BookOpen, Activity, Eye, RefreshCw,
   Plus, Pencil, Trash2, X, DollarSign, Users, Box, GitBranch, ChevronDown, ChevronLeft, ChevronRight, ArrowUpDown
@@ -283,7 +283,7 @@ const ColumnProfileDrawer: React.FC<DrawerProps> = ({ open, connectionId, tableN
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl p-3 space-y-1">
                   <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Snapshots</span>
                   <span className="text-sm font-bold text-slate-800 dark:text-slate-100">14 versions</span>
@@ -333,7 +333,7 @@ const ColumnProfileDrawer: React.FC<DrawerProps> = ({ open, connectionId, tableN
             </div>
           ) : loading ? (
             <div className="space-y-3 animate-pulse">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="h-16 bg-slate-100 dark:bg-slate-800 rounded-xl" />
                 ))}
@@ -342,7 +342,7 @@ const ColumnProfileDrawer: React.FC<DrawerProps> = ({ open, connectionId, tableN
             </div>
           ) : profile ? (
             <>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
                   { label: 'Total Rows',    value: profile.row_count.toLocaleString(),      icon: Database,      color: 'text-blue-500' },
                   { label: 'Distinct',      value: profile.distinct_count.toLocaleString(), icon: Layers,        color: 'text-indigo-500' },
@@ -471,7 +471,7 @@ const GlossaryTermModal: React.FC<ModalProps> = ({ mode, term, connections, onSa
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Term Name *</label>
               <input
@@ -528,7 +528,7 @@ const GlossaryTermModal: React.FC<ModalProps> = ({ mode, term, connections, onSa
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="col-span-2 space-y-1">
                     <label className="text-[9px] font-semibold text-slate-400 uppercase">Connection</label>
                     <select
@@ -972,7 +972,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                 <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#e2e8f0" strokeWidth="3" className="dark:stroke-slate-800" />
                 <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#a855f7" strokeWidth="3" strokeDasharray={`${complianceCoverage}, 100`} />
               </svg>
-              <div className="absolute text-[8px] font-black text-slate-750 dark:text-slate-200">{complianceCoverage.toFixed(0)}%</div>
+              <div className="absolute text-[8px] font-black text-slate-700 dark:text-slate-200">{complianceCoverage.toFixed(0)}%</div>
             </div>
             <div>
               <span className="block text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest leading-none">PII Compliance Coverage</span>
@@ -1324,7 +1324,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                   </div>
 
                   {/* Discovery Summary Stats */}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
                       <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block">Defined Terms</span>
                       <span className="text-base font-black text-slate-800 dark:text-slate-100 mt-0.5 block">{glossaryTerms.length}</span>

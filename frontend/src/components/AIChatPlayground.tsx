@@ -932,7 +932,7 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
             <Edit3 size={9} /> Edit Configuration
           </p>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[10px] font-semibold text-blue-600 mb-1">Source Table</label>
               <input value={editSrcTable} onChange={e => setEditSrcTable(e.target.value)}
@@ -1415,7 +1415,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
                 const colorCls = kind === 'connection'
                   ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-900/50'
                   : kind === 'table'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-250 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
                   : kind === 'schema'
                   ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900/50'
                   : 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-400 dark:border-indigo-900/50';
@@ -4188,7 +4188,7 @@ Here is a list of all available commands you can run inside this chat window:
         </div>
 
         {/* Live Context Active Status Indicator */}
-        <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-250 dark:border-emerald-900 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+        <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
           Live Context Active
         </div>

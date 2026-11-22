@@ -25,7 +25,7 @@ backend:
   env:
     USE_CELERY: "true"
     REDIS_URL: "redis://dequa-redis-master:6379/0"
-    DATABASE_URL: "postgresql://postgres:postgres@dequa-postgres:5432/dequa"
+    DATABASE_URL: "postgresql://$(DB_USER):$(DB_PASSWORD)@dequa-postgres:5432/dequa"
 
 frontend:
   replicaCount: 1

@@ -212,7 +212,7 @@ const ColumnRuleRow: React.FC<{
               <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Calendar size={12} /> Date &amp; Time
               </p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Source date format (F1)</label>
                   <select
@@ -268,7 +268,7 @@ const ColumnRuleRow: React.FC<{
               <p className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
                 <Hash size={12} /> Numeric
               </p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Decimal separator (F4)</label>
                   <select
@@ -345,7 +345,7 @@ const ColumnRuleRow: React.FC<{
             </div>
 
             {/* F10 — regex */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className={labelCls}>Regex find pattern (F10)</label>
                 <div className="relative">
@@ -457,7 +457,7 @@ export const FormatConverterStep: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setShowProfilePanel(p => !p)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
           >
             <BookOpen size={13} />
             Profiles ({formatProfiles.length})
@@ -505,7 +505,7 @@ export const FormatConverterStep: React.FC<Props> = ({
           {/* Save current config as a new profile */}
           <div className="border-t border-slate-200 dark:border-slate-700 pt-3 space-y-2">
             <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Save current rules as profile</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="text"
                 placeholder="Profile name (e.g. European locale)"

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List, BookOpen, Lightbulb, Copy, CheckCircle2, Link, ChevronDown as ChevronDownIcon, Rocket, Zap, Database, BarChart2, Shield, GitBranch, Brain, FlaskConical } from 'lucide-react';
+import { Bot, Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List, BookOpen, Lightbulb, Copy, CheckCircle2, Link, ChevronDown as ChevronDownIcon, Rocket, Zap, Database, BarChart2, Shield, GitBranch, Brain, FlaskConical } from 'lucide-react';
 import { apiService, platformService} from '../services/api';
 import { toast } from '../utils/toast';
 import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
@@ -1092,7 +1092,7 @@ export const CustomAgentBuilder: React.FC = () => {
               </div>
               <button
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-650 dark:hover:text-slate-200 rounded-lg transition-colors"
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg transition-colors"
               >
                 <X size={15} />
               </button>
@@ -1152,7 +1152,7 @@ export const CustomAgentBuilder: React.FC = () => {
               </div>
 
               {/* Model selection */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">LLM Provider</label>
                   <div className="relative">
@@ -1547,7 +1547,7 @@ export const CustomAgentBuilder: React.FC = () => {
       {(error || success) && createPortal(
         <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
           {error && (
-            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-150 dark:border-red-950/60 shadow-dropdown text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-200 dark:border-red-950/60 shadow-dropdown text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
               <AlertTriangle size={16} className="text-red-500 mt-0.5 shrink-0" />
               <div className="flex-1 min-w-0">
                 <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-0.5">Error</span>
@@ -1559,7 +1559,7 @@ export const CustomAgentBuilder: React.FC = () => {
             </div>
           )}
           {success && (
-            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-150 dark:border-green-950/60 shadow-dropdown text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-200 dark:border-green-950/60 shadow-dropdown text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
               <Check size={16} className="text-green-500 mt-0.5 shrink-0" />
               <div className="flex-1 min-w-0">
                 <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-0.5">Success</span>

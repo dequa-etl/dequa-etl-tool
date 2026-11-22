@@ -169,7 +169,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
             onClick={onClose}
             aria-label="Close environment management dialog"
             title="Close environment management dialog"
-            className="p-2 text-slate-400 hover:text-slate-650 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
+            className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors"
           >
             <X size={15} />
           </button>
@@ -182,7 +182,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
           <div className="md:col-span-3 md:border-r border-slate-100 dark:border-slate-800 md:pr-6 space-y-4 flex flex-col min-h-0">
             <div className="flex justify-between items-center shrink-0">
               <div>
-                <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-150">Active Environments ({localEnvs.length})</h3>
+                <h3 className="text-xs font-extrabold text-slate-800 dark:text-slate-200">Active Environments ({localEnvs.length})</h3>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">These environments are available in your projects.</p>
               </div>
             </div>
@@ -230,7 +230,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                       <button
                         type="button"
                         onClick={() => handleEdit(env)}
-                        className="h-8 w-8 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-450 hover:text-blue-600 transition-colors flex items-center justify-center shadow-sm"
+                        className="h-8 w-8 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-400 hover:text-blue-600 transition-colors flex items-center justify-center shadow-sm"
                         title="Edit Settings"
                       >
                         <span className="text-sm font-bold block leading-none">✎</span>
@@ -244,7 +244,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                             e.stopPropagation();
                             setOpenMenuId(openMenuId === env.id ? null : env.id);
                           }}
-                          className="h-8 w-8 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-450 hover:text-slate-700 dark:hover:text-slate-200 transition-colors flex items-center justify-center shadow-sm"
+                          className="h-8 w-8 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors flex items-center justify-center shadow-sm"
                           title="Actions"
                         >
                           <MoreVertical size={14} />
@@ -275,7 +275,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                                 type="button"
                                 disabled={env.id === activeEnvironmentId}
                                 onClick={() => { handleDelete(env.id); setOpenMenuId(null); }}
-                                className="w-full text-left px-3 py-1.5 hover:bg-red-50 dark:hover:bg-red-950/20 text-red-650 disabled:opacity-40 disabled:hover:bg-transparent"
+                                className="w-full text-left px-3 py-1.5 hover:bg-red-50 dark:hover:bg-red-950/20 text-red-600 disabled:opacity-40 disabled:hover:bg-transparent"
                               >
                                 Delete
                               </button>
@@ -302,7 +302,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
           {/* Right Column: Creation & Modification Form */}
           <div className="md:col-span-2 space-y-4">
             <div>
-              <h3 className="text-xs font-extrabold text-slate-900 dark:text-slate-150">
+              <h3 className="text-xs font-extrabold text-slate-900 dark:text-slate-200">
                 {editModeId ? 'Edit Environment' : 'Create New Environment'}
               </h3>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -312,8 +312,8 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
             
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-750 dark:text-slate-200 mb-0.5">Display Name</label>
-                <p className="text-[9px] text-slate-450 dark:text-slate-500 mb-1">A friendly name to identify this environment.</p>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-0.5">Display Name</label>
+                <p className="text-[9px] text-slate-400 dark:text-slate-500 mb-1">A friendly name to identify this environment.</p>
                 <input
                   type="text"
                   value={newEnvLabel}
@@ -329,8 +329,8 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-755 dark:text-slate-200 mb-0.5">Internal ID</label>
-                <p className="text-[9px] text-slate-455 dark:text-slate-500 mb-1">A unique ID for this environment (used in URLs and APIs).</p>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-0.5">Internal ID</label>
+                <p className="text-[9px] text-slate-400 dark:text-slate-500 mb-1">A unique ID for this environment (used in URLs and APIs).</p>
                 <input
                   type="text"
                   value={newEnvId}
@@ -342,8 +342,8 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-750 dark:text-slate-200 mb-0.5">Description</label>
-                <p className="text-[9px] text-slate-450 dark:text-slate-500 mb-1">Describe the purpose of this environment.</p>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-0.5">Description</label>
+                <p className="text-[9px] text-slate-400 dark:text-slate-500 mb-1">Describe the purpose of this environment.</p>
                 <input
                   type="text"
                   value={newEnvDesc}
@@ -354,8 +354,8 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-750 dark:text-slate-200 mb-0.5">Color Theme</label>
-                <p className="text-[9px] text-slate-450 dark:text-slate-500 mb-1.5">Choose a color to easily identify this environment.</p>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-0.5">Color Theme</label>
+                <p className="text-[9px] text-slate-400 dark:text-slate-500 mb-1.5">Choose a color to easily identify this environment.</p>
                 <div className="flex flex-wrap gap-2.5">
                   {(['indigo', 'emerald', 'amber', 'cyan', 'fuchsia', 'red'] as const).map(c => (
                     <button
@@ -374,7 +374,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
               </div>
 
               {/* Warning/Mark Production Card */}
-              <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-150 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/10 shrink-0">
+              <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/20 dark:bg-slate-900/10 shrink-0">
                 <div className="flex gap-2.5 items-start min-w-0">
                   <ShieldAlert size={16} className="text-red-500 shrink-0 mt-0.5 animate-pulse" />
                   <div className="min-w-0">
@@ -396,7 +396,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
                 <span className="text-sm select-none">💡</span>
                 <div>
                   <span className="block text-xs font-bold text-amber-700 dark:text-amber-400 leading-none">Tip</span>
-                  <p className="text-[9px] text-amber-600/80 dark:text-amber-550 leading-normal mt-1">Use clear names and consistent colors to help your team quickly identify environments.</p>
+                  <p className="text-[9px] text-amber-600/80 dark:text-amber-500 leading-normal mt-1">Use clear names and consistent colors to help your team quickly identify environments.</p>
                 </div>
               </div>
             </div>
@@ -433,7 +433,7 @@ export const ManageEnvironmentsModal: React.FC<Props> = ({ isOpen, onClose, envi
           <div className="flex gap-2.5">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-650 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm"
+              className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm"
             >
               Cancel
             </button>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import {
+import { Calendar,
   CalendarClock, Plus, Trash2, Send, Edit3, ToggleLeft, ToggleRight, Download,
   Loader2, CheckCircle, AlertCircle, Mail, Clock, ChevronDown, X, ArrowLeft, ArrowRight, LayoutGrid, List, Search, ChevronLeft, ChevronRight, Check, ArrowUpDown, Sparkles, RefreshCw, Copy,
 } from 'lucide-react';
@@ -709,7 +709,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
                       aria-label={r.is_active ? `Pause report "${r.name}"` : `Resume report "${r.name}"`}
                       className={`p-2 rounded-lg border transition-all ${
                         r.is_active
-                          ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-450 hover:bg-emerald-100 dark:hover:bg-emerald-900/30'
+                          ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/30'
                           : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                       }`}
                     >
@@ -1117,7 +1117,7 @@ export const ScheduledReports: React.FC<Props> = ({ currentUser, environments, e
               <div className="flex gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button" onClick={() => setShowForm(false)}
-                  className="flex-1 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-305 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-all"
+                  className="flex-1 h-10 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-all"
                 >
                   Cancel
                 </button>

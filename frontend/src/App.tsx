@@ -460,10 +460,12 @@ const App: React.FC = () => {
     try {
       let token = '';
       try {
+        const demoUsername = (import.meta as any).env?.VITE_DEMO_USER || 'admin@dequa.com';
+        const demoPassword = (import.meta as any).env?.VITE_DEMO_PASSWORD || 'Admin123!';
         const authRes = await fetch(`${apiOrigin}/api/v1/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ username: 'admin@dequa.com', password: 'Admin123!' })
+          body: new URLSearchParams({ username: demoUsername, password: demoPassword })
         });
         if (authRes.ok) {
           const authData = await authRes.json();
@@ -556,7 +558,7 @@ const App: React.FC = () => {
     name: '',
     label: localStorage.getItem('dequa_environment_label') || 'Loading...',
     color: 'slate',
-    badge: 'bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-905/50 dark:border-slate-850/50 dark:text-slate-400',
+    badge: 'bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-900/50 dark:border-slate-800/50 dark:text-slate-400',
     dot: 'bg-slate-400',
     isProd: false,
     isDefault: false,
@@ -1549,7 +1551,7 @@ const App: React.FC = () => {
               className={`p-2 sm:px-2.5 sm:py-1.5 rounded-lg transition-all flex items-center gap-1.5 border text-xs font-semibold ${
                 aiDrawerOpen
                   ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800 shadow-sm'
-                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850 hover:border-slate-300 dark:hover:border-slate-700'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
               <Sparkles size={14} className={aiDrawerOpen ? "animate-pulse text-indigo-600 dark:text-indigo-400" : "text-indigo-500"} />
@@ -2110,7 +2112,7 @@ const App: React.FC = () => {
           >
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-650 dark:text-indigo-400 flex items-center justify-center font-bold">
+                <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
                   🚀
                 </div>
                 <div>
@@ -2132,7 +2134,7 @@ const App: React.FC = () => {
               {/* Version 1.1.0 */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <span className="bg-indigo-50 text-indigo-755 dark:bg-indigo-950/40 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.1.0</span>
+                  <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.1.0</span>
                   <span className="text-[11px] text-slate-400 font-medium">June 2026 (Active)</span>
                 </div>
                 <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">Parallel Execution & Fast-Fail Comparative Checksums</h4>
@@ -2146,7 +2148,7 @@ const App: React.FC = () => {
               {/* Version 1.0.0 */}
               <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-4">
                 <div className="flex items-center gap-2">
-                  <span className="bg-slate-100 text-slate-650 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-750 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.0.0</span>
+                  <span className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.0.0</span>
                   <span className="text-[11px] text-slate-400 font-medium">May 2026</span>
                 </div>
                 <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">Initial SaaS Release</h4>
@@ -2159,7 +2161,7 @@ const App: React.FC = () => {
             </div>
             
             <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button onClick={() => setShowChangelog(false)} className="bg-blue-600 hover:bg-blue-755 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-colors">
+              <button onClick={() => setShowChangelog(false)} className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-colors">
                 Close
               </button>
             </div>
@@ -2348,7 +2350,7 @@ const App: React.FC = () => {
         <div className="fixed bottom-4 right-4 max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl p-4 z-[9999] flex flex-col gap-3 animate-fade-in">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-xs font-bold text-slate-850 dark:text-slate-200 flex items-center gap-1.5">
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <span className="text-base">🍪</span> Cookie Preferences
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">

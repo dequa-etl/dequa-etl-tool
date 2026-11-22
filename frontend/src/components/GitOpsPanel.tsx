@@ -219,7 +219,7 @@ export const GitOpsPanel: React.FC = () => {
                   <AlertCircle size={18} />
                   <span className="text-xs font-semibold">Found {totalChanges} uncommitted pipeline changes.</span>
                 </div>
-                <div className="grid grid-cols-3 gap-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
                   {untracked.length > 0 && (
                     <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-2.5 text-center">
                       <div className="text-lg font-black text-green-600 dark:text-green-400">{untracked.length}</div>
@@ -228,7 +228,7 @@ export const GitOpsPanel: React.FC = () => {
                   )}
                   {modified.length > 0 && (
                     <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-2.5 text-center">
-                      <div className="text-lg font-black text-amber-600 dark:text-amber-450">{modified.length}</div>
+                      <div className="text-lg font-black text-amber-600 dark:text-amber-400">{modified.length}</div>
                       <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Modified</div>
                     </div>
                   )}
@@ -246,7 +246,7 @@ export const GitOpsPanel: React.FC = () => {
             {totalChanges > 0 && (
               <div className="max-h-44 overflow-y-auto pr-1 border border-slate-100 dark:border-slate-800 rounded-xl p-2 bg-slate-50/50 dark:bg-slate-900/30 space-y-1.5">
                 {untracked.map((f: any, i: number) => (
-                  <div key={`u-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-750">
+                  <div key={`u-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
                     <span className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
                       <FileCode size={13} className="text-green-500" /> {f.name}
                     </span>
@@ -254,15 +254,15 @@ export const GitOpsPanel: React.FC = () => {
                   </div>
                 ))}
                 {modified.map((f: any, i: number) => (
-                  <div key={`m-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-750">
+                  <div key={`m-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
                     <span className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
                       <FileCode size={13} className="text-amber-500" /> {f.name}
                     </span>
-                    <span className="text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-450 px-2 py-0.5 rounded">MODIFIED</span>
+                    <span className="text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded">MODIFIED</span>
                   </div>
                 ))}
                 {deleted.map((f: any, i: number) => (
-                  <div key={`d-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-750">
+                  <div key={`d-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
                     <span className="flex items-center gap-2 text-slate-400 line-through">
                       <FileCode size={13} className="text-red-500" /> {f.name}
                     </span>
@@ -284,7 +284,7 @@ export const GitOpsPanel: React.FC = () => {
                   onChange={(e) => setCommitMessage(e.target.value)}
                   placeholder="e.g. Sync marketing DB validation schemas & format rules"
                   disabled={actionLoading || totalChanges === 0}
-                  className="w-full text-xs p-3 border border-slate-200 dark:border-slate-750 rounded-xl dark:bg-slate-800/40 focus:ring-1 focus:ring-blue-500 bg-transparent min-h-[70px] outline-none"
+                  className="w-full text-xs p-3 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800/40 focus:ring-1 focus:ring-blue-500 bg-transparent min-h-[70px] outline-none"
                 />
               </div>
               <button
@@ -309,14 +309,14 @@ export const GitOpsPanel: React.FC = () => {
                   onChange={(e) => setRemoteUrl(e.target.value)}
                   placeholder="https://github.com/your-org/pipelines-repo.git"
                   disabled={actionLoading}
-                  className="w-full text-xs px-3.5 py-2.5 border border-slate-200 dark:border-slate-750 rounded-xl dark:bg-slate-800/40 focus:ring-1 focus:ring-blue-500 bg-transparent outline-none"
+                  className="w-full text-xs px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800/40 focus:ring-1 focus:ring-blue-500 bg-transparent outline-none"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <button
                   onClick={handlePull}
                   disabled={actionLoading}
-                  className="btn-secondary text-xs py-2.5 flex items-center justify-center gap-1.5 font-bold border border-slate-200 dark:border-slate-750"
+                  className="btn-secondary text-xs py-2.5 flex items-center justify-center gap-1.5 font-bold border border-slate-200 dark:border-slate-700"
                 >
                   <ArrowDownCircle size={14} className="text-violet-500" />
                   <GitPullRequest size={13} className="text-violet-500" /> Pull Configs
@@ -324,7 +324,7 @@ export const GitOpsPanel: React.FC = () => {
                 <button
                   onClick={handlePush}
                   disabled={actionLoading}
-                  className="btn-secondary text-xs py-2.5 flex items-center justify-center gap-1.5 font-bold border border-slate-200 dark:border-slate-750"
+                  className="btn-secondary text-xs py-2.5 flex items-center justify-center gap-1.5 font-bold border border-slate-200 dark:border-slate-700"
                 >
                   <ArrowUpCircle size={14} className="text-blue-500" />
                   <ArrowUpCircle size={1} style={{ display: 'none' }} /> Push Changes

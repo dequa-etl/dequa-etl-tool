@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
+import { Shield,
   Download, RefreshCw, ShieldCheck, Lock, Activity, Users
 } from 'lucide-react';
 import { apiOrigin } from '../services/api';
@@ -338,7 +338,7 @@ export const EnterpriseAuditLogs: React.FC = () => {
       >
         {activeEntry && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
                 <span className="text-slate-400 block text-[10px] uppercase font-bold">Action</span>
                 <span className="font-bold text-slate-800 dark:text-slate-100 uppercase">{activeEntry.action}</span>

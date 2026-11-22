@@ -201,7 +201,7 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
               <Database size={16} style={{ color }} />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">{conn.name}</h3>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{conn.name}</h3>
               <p className="text-xs text-slate-500 mt-0.5">Connection Details &amp; Diagnostics</p>
             </div>
           </div>
@@ -389,7 +389,7 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
         {/* Modal Header */}
         <div className="flex items-center justify-between p-5 border-b border-slate-200">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800">{pipeline.name}</h3>
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{pipeline.name}</h3>
             <p className="text-xs text-slate-500 mt-0.5">Column-Level Provenance Map</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
@@ -400,7 +400,7 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
 
         <div className="p-5 space-y-5">
           {/* Source → Target */}
-          <div className="grid grid-cols-3 gap-3 text-center">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-center">
             <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-col justify-center">
               <span className="text-[10px] text-indigo-500 uppercase font-semibold block mb-1 shrink-0">Source Table</span>
               <span className="text-xs font-bold text-indigo-700 font-mono block break-all">{pipeline.source_table}</span>
@@ -1102,7 +1102,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
             </svg>
 
             {/* Three columns of node skeletons */}
-            <div className="grid grid-cols-3 gap-4 relative z-10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 relative z-10">
               {/* Source nodes */}
               <div className="space-y-4">
                 <p className="skeleton h-2.5 w-16 mb-3" />
@@ -1305,7 +1305,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                           </div>
                           <span className="text-[10px] text-indigo-500 uppercase font-semibold tracking-wider">Source</span>
                         </div>
-                        <div className="font-semibold text-slate-800 text-xs truncate mb-1">{node.sourceConnection?.name ?? 'Unknown'}</div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-100 text-xs truncate mb-1">{node.sourceConnection?.name ?? 'Unknown'}</div>
                         <div className="font-mono text-[10px] text-indigo-600 truncate mb-2">{node.pipeline.source_table}</div>
                         {node.sourceConnection && <DbTypeBadge dbType={node.sourceConnection.db_type} />}
                         
@@ -1376,7 +1376,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                         {(() => {
                           const dsCount = getDownstreamCount(node);
                           return dsCount > 0 ? (
-                            <div className="mt-1.5 flex items-center justify-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-150/40 px-1.5 py-0.5 rounded-md w-fit mx-auto select-none">
+                            <div className="mt-1.5 flex items-center justify-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-200/40 px-1.5 py-0.5 rounded-md w-fit mx-auto select-none">
                               <Shield size={8} className="shrink-0 text-blue-600 dark:text-blue-400" />
                               <span>Protected: {dsCount}</span>
                             </div>
@@ -1420,7 +1420,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                           </div>
                           <span className="text-[10px] text-green-600 uppercase font-semibold tracking-wider">Target</span>
                         </div>
-                        <div className="font-semibold text-slate-800 text-xs truncate mb-1">{node.targetConnection?.name ?? 'Unknown'}</div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-100 text-xs truncate mb-1">{node.targetConnection?.name ?? 'Unknown'}</div>
                         <div className="font-mono text-[10px] text-green-600 truncate mb-2">{node.pipeline.target_table}</div>
                         {node.targetConnection && <DbTypeBadge dbType={node.targetConnection.db_type} />}
                         
@@ -1540,7 +1540,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                               {(() => {
                                 const dsCount = getDownstreamCount(node);
                                 return dsCount > 0 ? (
-                                  <span className="inline-flex items-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-150/40 px-1.5 py-0.5 rounded-md select-none">
+                                  <span className="inline-flex items-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-200/40 px-1.5 py-0.5 rounded-md select-none">
                                     <Shield size={8} className="shrink-0 text-blue-600 dark:text-blue-400" />
                                     <span>{dsCount}</span>
                                   </span>

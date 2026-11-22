@@ -147,3 +147,46 @@ def test_trust_namespace(offline_client):
     league = offline_client.trust.get_domain_league()
     assert len(league) >= 3
     assert league[0]["domain"] == "Core Banking"
+
+
+def test_cdc_namespace(offline_client):
+    assert offline_client.cdc is not None
+    conn = offline_client.cdc.create(
+        name="sales_cdc_stream",
+        source_connection_id=1,
+        table_include_list=["public.sales"]
+    )
+    assert conn["offline"] is True
+    assert conn["data"]["name"] == "sales_cdc_stream"
+
+    listing = offline_client.cdc.list()
+    assert isinstance(listing, list)
+
+
+def test_reverse_etl_namespace(offline_client):
+    assert offline_client.reverse_etl is not None
+    sync = offline_client.reverse_etl.create(
+        name="hubspot_customer_sync",
+        source_connection_id=1,
+        source_query="SELECT * FROM customers WHERE is_active = true",
+        destination_type="hubspot",
+        destination_config={"portal_id": "12345"}
+    )
+    assert sync["offline"] is True
+    assert sync["data"]["name"] == "hubspot_customer_sync"
+
+    listing = offline_client.reverse_etl.list()
+    assert isinstance(listing, list)
+
+
+def test_ai_namespace(offline_client):
+    assert offline_client.ai is not None
+    profile = offline_client.ai.profile_table(connection_id=1, table_name="customers")
+    assert profile["offline"] is True
+
+    rules = offline_client.ai.suggest_rules(connection_id=1, table_name="customers")
+    assert isinstance(rules, list)
+
+    drift = offline_client.ai.detect_drift(1, "src_tbl", 2, "tgt_tbl")
+    assert drift["offline"] is True
+

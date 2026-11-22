@@ -410,7 +410,7 @@ export const DataContractManager: React.FC = () => {
               </div>
 
               {/* Metadata grid */}
-              <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 {[
                   ['Owner Email', selected.owner_email || '—'],
                   ['Owner Team', selected.owner_team || '—'],
@@ -429,7 +429,7 @@ export const DataContractManager: React.FC = () => {
               {/* Live validation */}
               <div className="border-t border-slate-100 dark:border-slate-800 pt-5 space-y-3">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">Validate Against Live Database</h3>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input value={connectionId} onChange={e => setConnectionId(e.target.value)} type="number" placeholder="Connection ID"
                     className="px-3 py-2.5 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all" />
                   <input value={tableName} onChange={e => setTableName(e.target.value)} placeholder="Table name"

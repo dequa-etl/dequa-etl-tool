@@ -280,7 +280,7 @@ export const VectorRAGInspector: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
                   <div>
                     <span className="text-slate-500">Vectors:</span>
                     <p className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{col.total_vectors.toLocaleString()}</p>
@@ -550,7 +550,7 @@ export const VectorRAGInspector: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                   <div className="p-2 bg-white dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-800">
                     <span className="text-slate-500">Faithfulness Score:</span>
                     <p className="font-bold text-slate-900 dark:text-white">{guardResult.faithfulness_score * 100}%</p>

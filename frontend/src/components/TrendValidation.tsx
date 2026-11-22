@@ -1109,7 +1109,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
               <div className="space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">1. Anomaly Criteria</h3>
                 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Trend Type</label>
                     <div className="relative">
@@ -1216,7 +1216,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
 
                     {/* Time picker — shown for Daily & Weekly */}
                     {(editForm.schedule_freq === 'Daily' || editForm.schedule_freq === 'Weekly') && (
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
                           <select
@@ -1407,7 +1407,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
               <div className="space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">2. Anomaly Criteria</h3>
                 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Trend Type</label>
                     <div className="relative">
@@ -1514,7 +1514,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
 
                     {/* Time picker — shown for Daily & Weekly */}
                     {(scheduleFreq === 'Daily' || scheduleFreq === 'Weekly') && (
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
                           <select
@@ -1645,7 +1645,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
                 </label>
                 {applyAnomaly && (
                   <div className="space-y-4 pl-7 animate-in fade-in duration-200">
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Trend Type</label>
                         <div className="relative">
@@ -1756,7 +1756,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
                           </div>
                         </div>
                         {(bulkScheduleFreq === 'Daily' || bulkScheduleFreq === 'Weekly') && (
-                          <div className="grid grid-cols-2 gap-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                               <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
                               <select className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
@@ -2181,7 +2181,8 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
                       </div>
                     ) : (
                       <>
-                        <table className="w-full text-sm border-separate border-spacing-y-1">
+                        <div className="overflow-x-auto w-full">
+                        <table className="w-full min-w-[640px] text-sm border-separate border-spacing-y-1">
                         <thead>
                           <tr className="select-none">
                             <th className="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">
@@ -2285,6 +2286,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
                           })}
                         </tbody>
                       </table>
+                      </div>
 
                       {/* Trend Validation Pagination Toolbar */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 py-2.5 mt-2 border-t border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 select-none text-xs text-slate-500 dark:text-slate-400 rounded-lg">
@@ -2710,7 +2712,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
 
                     {/* Time picker — shown for Daily & Weekly */}
                     {(schemaEditForm.schedule_freq === 'Daily' || schemaEditForm.schedule_freq === 'Weekly') && (
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
                           <select

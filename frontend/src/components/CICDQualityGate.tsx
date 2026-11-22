@@ -261,7 +261,7 @@ export const CICDQualityGate: React.FC = () => {
           </p>
 
           <div className="space-y-3 pt-2 text-xs">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">PR Number</label>
                 <input
@@ -292,7 +292,7 @@ export const CICDQualityGate: React.FC = () => {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Target Model</label>
                 <input

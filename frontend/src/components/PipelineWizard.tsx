@@ -179,7 +179,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-red-200 dark:border-red-900/50 shadow-sm p-8 space-y-4 max-w-xl mx-auto">
           <div className="flex items-center gap-3 text-red-600">
             <AlertTriangle size={22} className="shrink-0" />
-            <h3 className="text-sm font-bold text-slate-800">Wizard Component Error</h3>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Wizard Component Error</h3>
           </div>
           <p className="text-xs text-slate-500 leading-relaxed">
             A fatal rendering exception occurred while loading this step:
@@ -274,7 +274,7 @@ const PremiumCanvasNode: React.FC<{
       : state === 'running'
         ? 'border-blue-500 ring-4 ring-blue-500/10'
         : state === 'failed'
-          ? 'border-red-500 dark:border-red-850'
+          ? 'border-red-500 dark:border-red-800'
           : 'border-slate-200 dark:border-slate-800';
 
   const badgeClass = state === 'done'
@@ -282,7 +282,7 @@ const PremiumCanvasNode: React.FC<{
     : state === 'running'
       ? 'bg-blue-600 text-white animate-pulse'
       : state === 'failed'
-        ? 'bg-red-650 text-white font-bold'
+        ? 'bg-red-600 text-white font-bold'
         : 'bg-slate-400 dark:bg-slate-600 text-white';
 
   const badgeText = state === 'ready'
@@ -3441,7 +3441,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         type="button"
                         onClick={handleBulkDeletePipelines}
                         disabled={bulkDeleting}
-                        className="flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-750 border border-red-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
+                        className="flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-40 shadow-sm"
                       >
                         {bulkDeleting ? <Loader2 size={14} className="animate-spin text-red-500" /> : <Trash2 size={14} />}
                         Delete Selected ({selectedIds.length})
@@ -3878,7 +3878,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                     )}
                     {isPipeRunning && lastJob && (
                       <div className="mb-3 mt-2 bg-slate-50 dark:bg-slate-900/40 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800 font-sans">
-                        <div className="flex items-center justify-between text-[10px] font-bold mb-1 text-slate-500 dark:text-slate-450">
+                        <div className="flex items-center justify-between text-[10px] font-bold mb-1 text-slate-500 dark:text-slate-400">
                           <span className="truncate max-w-[150px]">{lastJob.current_step || 'Initializing...'}</span>
                           <span>{lastJob.progress_percent ?? 0}%</span>
                         </div>
@@ -4550,37 +4550,37 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                         <div className={`absolute ${isLastRows ? 'bottom-full mb-2' : 'top-full mt-2'} right-0 w-44 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.1)] dark:shadow-none z-[100] overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150`}>
                           <div className="py-1 flex flex-col text-left">
                             {!isViewer && (
-                              <button type="button" onClick={() => { handleEditClick(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                              <button type="button" onClick={() => { handleEditClick(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors w-full text-left">
                                 <Edit3 size={13} className="text-slate-400 shrink-0" /> Edit Pipeline
                               </button>
                             )}
                             {!isViewer && (
-                              <button type="button" onClick={() => { handleClonePipeline(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                              <button type="button" onClick={() => { handleClonePipeline(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors w-full text-left">
                                 <Copy size={13} className="text-slate-400 shrink-0" /> Clone Pipeline
                               </button>
                             )}
                             {!isViewer && (
-                              <button type="button" onClick={() => { handleQuickScheduleOpen(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                              <button type="button" onClick={() => { handleQuickScheduleOpen(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors w-full text-left">
                                 <Clock size={13} className="text-slate-400 shrink-0" /> Schedule
                               </button>
                             )}
                             {!isViewer && (
-                              <button type="button" onClick={() => { handleMoveToFolderOpen(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                              <button type="button" onClick={() => { handleMoveToFolderOpen(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors w-full text-left">
                                 <Folder size={13} className="text-slate-400 shrink-0" /> Move to Folder
                               </button>
                             )}
                             {!isViewer && (
-                              <button type="button" onClick={() => { handleExportPipeline(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                              <button type="button" onClick={() => { handleExportPipeline(pipe); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors w-full text-left">
                                 <Download size={13} className="text-slate-400 shrink-0" /> Export Config
                               </button>
                             )}
 
                             <div className="h-px bg-slate-100 dark:bg-slate-700 my-1 mx-2" />
 
-                            <button type="button" onClick={() => { handleViewHistory(pipe.id); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left">
+                            <button type="button" onClick={() => { handleViewHistory(pipe.id); setActiveMenuPipelineId(null); }} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors w-full text-left">
                               <History size={13} className="text-slate-400 shrink-0" /> Run History
                             </button>
-                            <button type="button" onClick={() => { if (lastJob) handleViewJobDetails(lastJob, pipe.name, (pipe.format_config as any)?.validation_mode); setActiveMenuPipelineId(null); }} disabled={!lastJob} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 flex items-center gap-2 transition-colors w-full text-left disabled:opacity-50 disabled:cursor-not-allowed">
+                            <button type="button" onClick={() => { if (lastJob) handleViewJobDetails(lastJob, pipe.name, (pipe.format_config as any)?.validation_mode); setActiveMenuPipelineId(null); }} disabled={!lastJob} className="px-3 py-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2 transition-colors w-full text-left disabled:opacity-50 disabled:cursor-not-allowed">
                               <Eye size={13} className="text-slate-400 shrink-0" /> Audit Logs
                             </button>
 
@@ -4638,7 +4638,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 <Folder size={16} fill="currentColor" fillOpacity={0.1} />
                               </div>
                               <div>
-                                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">{folderName}</h3>
+                                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{folderName}</h3>
                                 <p className="text-[10px] text-slate-400 font-semibold mt-0.5">{folderPipes.length} {folderPipes.length === 1 ? 'pipeline' : 'pipelines'}</p>
                               </div>
                             </div>
@@ -4971,7 +4971,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             type="button"
                             onClick={handleUndo}
                             disabled={historyStack.length === 0}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
                             title="Undo"
                           >
                             <Undo size={15} />
@@ -4980,17 +4980,17 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             type="button"
                             onClick={handleRedo}
                             disabled={redoStack.length === 0}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
                             title="Redo"
                           >
                             <Redo size={15} />
                           </button>
                         </div>
                         <div className="flex items-center gap-2 pl-2">
-                          <button type="button" onClick={() => setZoom(z => Math.max(50, z - 10))} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="Zoom Out"><ZoomOut size={15} /></button>
+                          <button type="button" onClick={() => setZoom(z => Math.max(50, z - 10))} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Zoom Out"><ZoomOut size={15} /></button>
                           <span className="text-[11px] font-bold text-slate-500 w-10 text-center">{zoom}%</span>
-                          <button type="button" onClick={() => setZoom(z => Math.min(150, z + 10))} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="Zoom In"><ZoomIn size={15} /></button>
-                          <button type="button" onClick={() => setZoom(100)} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="Reset Zoom"><Maximize size={15} /></button>
+                          <button type="button" onClick={() => setZoom(z => Math.min(150, z + 10))} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Zoom In"><ZoomIn size={15} /></button>
+                          <button type="button" onClick={() => setZoom(100)} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="Reset Zoom"><Maximize size={15} /></button>
                         </div>
                       </div>
 
@@ -5606,7 +5606,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                           return (
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                               {/* Stats block */}
-                              <div className="grid grid-cols-2 gap-3">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div className="bg-slate-50 dark:bg-slate-950/20 border border-slate-100 dark:border-slate-800/80 rounded-xl p-3.5 flex flex-col justify-between">
                                   <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Total Nodes</span>
                                   <span className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mt-1">6</span>
@@ -5811,7 +5811,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   <Database size={14} className="text-blue-500" />
                                   <span className="font-bold text-slate-700 dark:text-slate-200">Source Configuration</span>
                                 </div>
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                   <span className="text-slate-400">Connection:</span>
                                   <span className="font-semibold text-slate-700 dark:text-slate-300">{srcConn ? srcConn.name : formData.source_conn_id === 'direct_upload' ? 'Direct File Upload' : 'None'}</span>
                                   <span className="text-slate-400">Type:</span>
@@ -5831,7 +5831,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                   <Database size={14} className="text-emerald-500" />
                                   <span className="font-bold text-slate-700 dark:text-slate-200">Destination Configuration</span>
                                 </div>
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                   <span className="text-slate-400">Connection:</span>
                                   <span className="font-semibold text-slate-700 dark:text-slate-300">{tgtConn ? tgtConn.name : formData.target_conn_id === 'direct_upload' ? 'Direct File Upload' : 'None'}</span>
                                   <span className="text-slate-400">Type:</span>
@@ -6359,7 +6359,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 type="button"
                                 onClick={handleAutogenerateNameDesc}
                                 disabled={isAutoGenerating}
-                                className="bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/20 dark:hover:bg-blue-900/30 text-blue-750 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 disabled:opacity-60 disabled:cursor-not-allowed"
+                                className="bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/20 dark:hover:bg-blue-900/30 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm active:scale-95 duration-75 disabled:opacity-60 disabled:cursor-not-allowed"
                                 title="Generate a meaningful name and description using AI based on your selected tables"
                               >
                                 {isAutoGenerating ? (
@@ -6748,7 +6748,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 onClick={() => {
                                   setFormData(prev => ({ ...prev, is_incremental: !prev.is_incremental }));
                                 }}
-                                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_incremental ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-750'}`}>
+                                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${formData.is_incremental ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
                                 <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${formData.is_incremental ? 'translate-x-5' : 'translate-x-0'}`} />
                               </button>
                             </div>
@@ -6814,7 +6814,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                             </div>
                             <button type="button"
                               onClick={() => setAiDiagnosticsEnabled(!aiDiagnosticsEnabled)}
-                              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${aiDiagnosticsEnabled ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-750'}`}>
+                              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${aiDiagnosticsEnabled ? 'bg-blue-600' : 'bg-slate-200 dark:bg-slate-700'}`}>
                               <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${aiDiagnosticsEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
                             </button>
                           </div>
@@ -7175,7 +7175,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
 
                                 <div className="pt-2 border-t border-blue-200/50 dark:border-blue-900/40">
                                   <p className="font-semibold text-slate-700 dark:text-slate-200 mb-1">Examples:</p>
-                                  <div className="grid grid-cols-2 gap-3">
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div className="bg-white/60 dark:bg-slate-900/60 p-2 rounded border border-blue-100/50 dark:border-blue-900/40">
                                       <p className="font-medium text-[11px] mb-1 text-slate-800 dark:text-slate-200">1. Auto-Map</p>
                                       <p className="text-[10px] text-slate-500 dark:text-slate-400">Click the <strong className="text-blue-600 dark:text-blue-400">Auto-Map</strong> button to let Dequa automatically connect columns with identical names.</p>
@@ -7335,7 +7335,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                     {/* Role Selection */}
                                     <div className="space-y-1.5">
                                       <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Validation Role</label>
-                                      <div className="grid grid-cols-2 gap-2.5">
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                         <button
                                           type="button"
                                           onClick={() => setNewMappingIsKey(false)}
@@ -7620,9 +7620,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                               <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-700 border border-violet-200 shrink-0" title={`Part of aggregation: ${aggRule.sources.join(' + ')} → ${aggRule.target}`}>Σ Agg</span>
                                             ) : mapped ? (
                                               isKey ? (
-                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-55 text-blue-700 border border-blue-100 shrink-0">Key</span>
+                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100 shrink-0">Key</span>
                                               ) : (
-                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-55 text-green-700 border border-green-100 shrink-0">Compare</span>
+                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-50 text-green-700 border border-green-100 shrink-0">Compare</span>
                                               )
                                             ) : null}
                                           </div>
@@ -7720,9 +7720,9 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                               <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-700 border border-violet-200 shrink-0" title={`Aggregation target: ${aggTarget.sources.join(' + ')} → ${col}`}>Σ Target</span>
                                             ) : mapped ? (
                                               isKey ? (
-                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-55 text-blue-700 border border-blue-100 shrink-0">Key</span>
+                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100 shrink-0">Key</span>
                                               ) : (
-                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-55 text-green-700 border border-green-100 shrink-0">Compare</span>
+                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-50 text-green-700 border border-green-100 shrink-0">Compare</span>
                                               )
                                             ) : null}
                                           </div>
@@ -7771,7 +7771,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                 );
                               })()}
 
-                              <div className="grid grid-cols-2 gap-4">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 {/* Source columns */}
                                 <div className="space-y-2">
                                   <span className="text-xs text-blue-600 font-semibold block">↑ Source: {formData.source_table}</span>
@@ -9638,7 +9638,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col">
               <div className="flex items-center justify-between p-5 border-b border-slate-100 shrink-0">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                     <History size={15} className="text-blue-500" />
                     {histPipeline?.name ?? 'Pipeline'} — History
                   </h3>
@@ -9743,7 +9743,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
                                             <BarChart3 size={11} className="text-blue-500" /> Run Metrics
                                           </p>
-                                          <div className="grid grid-cols-2 gap-3">
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div>
                                               <p className="text-[10px] text-slate-400 mb-0.5">Status</p>
                                               <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${labelCls}`}>
@@ -9752,11 +9752,11 @@ export const PipelineWizard: React.FC<WizardProps> = ({
                                             </div>
                                             <div>
                                               <p className="text-[10px] text-slate-400 mb-0.5">Duration</p>
-                                              <p className="text-sm font-bold text-slate-800 dark:text-slate-200 font-mono">{dur !== null ? `${dur}s` : '—'}</p>
+                                              <p className="text-sm font-bold text-slate-800 dark:text-slate-100 font-mono">{dur !== null ? `${dur}s` : '—'}</p>
                                             </div>
                                             <div>
                                               <p className="text-[10px] text-slate-400 mb-0.5">Checks Run</p>
-                                              <p className="text-sm font-bold text-slate-800 dark:text-slate-200">{Array.isArray(job.results) ? job.results.length : 0}</p>
+                                              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{Array.isArray(job.results) ? job.results.length : 0}</p>
                                             </div>
                                             <div>
                                               <p className="text-[10px] text-slate-400 mb-0.5">Anomalies</p>
@@ -10012,7 +10012,7 @@ done`;
                     <GitBranch size={16} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">CI/CD Integration Exporter</h3>
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">CI/CD Integration Exporter</h3>
                     <p className="text-xs text-slate-400 mt-0.5 font-medium">Automate validation for <span className="font-bold text-slate-700 dark:text-slate-200">{pipeName}</span> in your build workflows</p>
                   </div>
                 </div>
@@ -10026,7 +10026,7 @@ done`;
               <div className="flex-1 overflow-y-auto p-5 space-y-4 font-sans text-left">
                 {/* Steps */}
                 <div className="bg-slate-50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800 rounded-xl p-4 space-y-3">
-                  <h4 className="text-xs font-bold text-slate-750 dark:text-slate-300 uppercase tracking-wider">Quick Setup Guide</h4>
+                  <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Quick Setup Guide</h4>
                   <ol className="list-decimal list-inside text-xs text-slate-600 dark:text-slate-400 space-y-1.5 leading-relaxed">
                     <li>Generate an API Key under <span className="font-semibold text-blue-600 dark:text-blue-400">Settings &gt; API Keys</span>.</li>
                     <li>Add the API Key to your GitHub repository secrets as <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono">DEQUA_API_KEY</code>.</li>
@@ -10050,7 +10050,7 @@ done`;
                       <select
                         value={selectedApiKey}
                         onChange={(e) => setSelectedApiKey(e.target.value)}
-                        className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-750 rounded-lg text-xs font-semibold text-slate-900 dark:text-slate-200 focus:outline-none appearance-none cursor-pointer"
+                        className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-900 dark:text-slate-200 focus:outline-none appearance-none cursor-pointer"
                       >
                         {apiKeyList.map((key) => (
                           <option key={key.id} value={key.key}>{key.name}</option>
@@ -10088,7 +10088,7 @@ done`;
                     <button
                       type="button"
                       onClick={() => handleCopy(cicdTab === 'yaml' ? ghaYaml : shellScript)}
-                      className="absolute top-3 right-3 bg-slate-900 hover:bg-slate-750 text-slate-300 hover:text-white rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase transition-colors border border-slate-700"
+                      className="absolute top-3 right-3 bg-slate-900 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase transition-colors border border-slate-700"
                     >
                       {copiedText ? 'Copied!' : 'Copy Code'}
                     </button>
@@ -10099,7 +10099,7 @@ done`;
               {/* Footer */}
               <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
                 <button type="button" onClick={() => setShowCicdModal(false)}
-                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 px-4 py-2 rounded-xl text-xs font-semibold transition-colors">
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 px-4 py-2 rounded-xl text-xs font-semibold transition-colors">
                   Close
                 </button>
               </div>
@@ -10164,7 +10164,7 @@ done`;
               {/* Footer */}
               <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
                 <button type="button" onClick={handleMoveToFolderClose} disabled={isMovingFolder}
-                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 px-4 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50">
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 px-4 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50">
                   Cancel
                 </button>
                 <button type="submit" disabled={isMovingFolder}
@@ -10205,7 +10205,7 @@ done`;
               <div className="p-5 flex-1 overflow-y-auto">
                 <div className="space-y-4">
                   {/* Current Active Filters Summary */}
-                  <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-150 dark:border-slate-800 rounded-xl p-3 space-y-2">
+                  <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Active Filters Summary</p>
                     <div className="flex flex-wrap gap-1.5">
                       {filterStatus !== 'all' && (
@@ -10234,7 +10234,7 @@ done`;
                         </span>
                       )}
                       {searchTerm && (
-                        <span className="text-[10px] px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-750 rounded-md font-semibold max-w-[150px] truncate">
+                        <span className="text-[10px] px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-md font-semibold max-w-[150px] truncate">
                           Search: "{searchTerm}"
                         </span>
                       )}
@@ -10263,7 +10263,7 @@ done`;
               {/* Footer */}
               <div className="flex items-center justify-end gap-2.5 p-5 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-slate-50 dark:bg-slate-900/60 rounded-b-2xl">
                 <button type="button" onClick={() => setIsSavePresetModalOpen(false)}
-                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-750 px-4 py-2 rounded-xl text-xs font-semibold transition-colors">
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 px-4 py-2 rounded-xl text-xs font-semibold transition-colors">
                   Cancel
                 </button>
                 <button type="submit"

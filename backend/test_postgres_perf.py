@@ -9,7 +9,7 @@ sys.path.append(os.path.abspath(os.path.dirname(__file__)))
 from app.services.hash_recon import run_tiered_hash_recon
 
 # PostgreSQL Docker Host URI (running inside the compose network)
-DATABASE_URL = "postgresql://postgres_user:postgres_pass@postgres:5432/etl_saas_db"
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres_user:postgres_pass@postgres:5432/etl_saas_db")
 
 def seed_postgres_data(engine):
     print("⏳ Seeding 100,000 records in PostgreSQL...")

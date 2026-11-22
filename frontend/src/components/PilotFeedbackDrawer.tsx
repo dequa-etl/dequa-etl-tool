@@ -200,7 +200,7 @@ export const PilotFeedbackDrawer: React.FC<PilotFeedbackDrawerProps> = ({
                 <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Feedback Category
                 </label>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {CATEGORIES.map((cat) => (
                     <button
                       key={cat.id}

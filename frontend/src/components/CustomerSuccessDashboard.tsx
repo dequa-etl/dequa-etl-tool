@@ -686,7 +686,7 @@ export const CustomerSuccessDashboard: React.FC = () => {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl">
                 <span className="text-slate-400 font-semibold uppercase text-[10px]">Cloud & Stack</span>
                 <p className="font-bold text-slate-900 dark:text-white text-sm mt-0.5">

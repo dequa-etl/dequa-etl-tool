@@ -409,7 +409,7 @@ export function TicketIntegrationSettings({ currentUser }: { currentUser: any })
                        placeholder="e.g. Acme Engineering Jira" className={inputCls} />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Provider</label>
                   <select value={form.provider} onChange={e => updateForm({ provider: e.target.value as FormState['provider'] })} className={inputCls}>

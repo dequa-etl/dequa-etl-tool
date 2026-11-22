@@ -725,7 +725,7 @@ export const SystemHealth: React.FC = () => {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 dark:bg-slate-800 border border-slate-150 dark:border-slate-700"
+                        className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                         style={{ color: STATUS_HEX[svc.status] ?? '#64748b' }}
                       >
                         {SERVICE_ICONS[svc.key] ? React.cloneElement(SERVICE_ICONS[svc.key] as React.ReactElement, { size: 14 }) : <Server size={14} />}
@@ -1089,7 +1089,7 @@ export const SystemHealth: React.FC = () => {
 
                 {digestResult ? (
                   <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
-                    <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-center">
                       <div className="bg-white dark:bg-slate-800 p-2 rounded border border-slate-100 dark:border-slate-700">
                         <p className="text-sm font-bold text-slate-800 dark:text-slate-200">{digestResult.summary.total_pipelines}</p>
                         <p className="text-[9px] text-slate-400 uppercase tracking-wide font-medium">Pipelines</p>
@@ -1167,7 +1167,7 @@ export const SystemHealth: React.FC = () => {
                 ) : (
                   <>
                     {/* KPI cards: This Month / Today / All Time */}
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                       {([
                         { label: 'This Month',  data: aiUsage.this_month, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-50 dark:bg-violet-950/30' },
                         { label: 'Today',       data: aiUsage.today,      color: 'text-blue-600 dark:text-blue-400',   bg: 'bg-blue-50 dark:bg-blue-950/30' },
@@ -1309,7 +1309,7 @@ export const SystemHealth: React.FC = () => {
                 )}
                 {diagnostics && (
                   <>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Database size</p>
                         <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">{formatBytes(diagnostics.db_size_bytes)}</p>
@@ -1491,7 +1491,7 @@ export const SystemHealth: React.FC = () => {
                         />
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label
                           htmlFor={`thr-warn-${row.key}`}
@@ -1508,7 +1508,7 @@ export const SystemHealth: React.FC = () => {
                           onChange={e =>
                             setDraftThresholds(prev => ({ ...prev, [row.warnKey]: Number(e.target.value) }))
                           }
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-200 transition-colors"
+                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-200 transition-colors"
                         />
                       </div>
                       <div>
@@ -1527,7 +1527,7 @@ export const SystemHealth: React.FC = () => {
                           onChange={e =>
                             setDraftThresholds(prev => ({ ...prev, [row.critKey]: Number(e.target.value) }))
                           }
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-200 transition-colors"
+                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-200 transition-colors"
                         />
                       </div>
                     </div>

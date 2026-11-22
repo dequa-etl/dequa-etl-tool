@@ -1005,7 +1005,7 @@ const CompareResults: React.FC<{
                   <p className={`text-[10px] font-medium ${colors.badge} w-fit px-1.5 py-0.5 rounded`}>{m.provider_key}</p>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
                 <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                   <span className="text-[10px] text-slate-500 block">Accuracy</span>
                   <span className="font-bold text-slate-900 dark:text-white">{m.metrics.accuracy_percent}%</span>

@@ -261,7 +261,7 @@ export const AIDataTesting: React.FC<Props> = ({ currentUser }) => {
                 className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 ${
                   active
                     ? 'bg-blue-600 text-white shadow-md'
-                    : 'bg-transparent text-slate-600 dark:text-slate-455 hover:text-blue-600 dark:hover:text-blue-400'
+                    : 'bg-transparent text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400'
                 }`}
               >
                 {bgLoading
@@ -929,7 +929,7 @@ const MismatchTool: React.FC<{ tenantId: number; onLoading?: (v: boolean) => voi
       {analysis && (
         <>
           <Card title="Cluster analysis" subtitle={analysis.summary}>
-            <div className="grid grid-cols-3 gap-3 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-center">
                 <p className="text-lg font-bold text-slate-800 dark:text-slate-100">{analysis.total_samples_analyzed}</p>
                 <p className="text-[10px] uppercase tracking-wide text-slate-500">samples</p>
@@ -1346,8 +1346,8 @@ const RuleEffectivenessTool: React.FC<{
   const badgeStyles: Record<string, string> = {
     effective: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400 border border-emerald-200/60',
     brittle: 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400 border border-amber-200/60',
-    idle: 'bg-slate-50 text-slate-655 dark:bg-slate-800 dark:text-slate-400 border border-slate-200/50',
-    dead: 'bg-rose-50 text-rose-700 dark:bg-rose-955/20 dark:text-rose-400 border border-rose-200/60'
+    idle: 'bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200/50',
+    dead: 'bg-rose-50 text-rose-700 dark:bg-rose-950/20 dark:text-rose-400 border border-rose-200/60'
   };
 
   return (
@@ -1361,7 +1361,7 @@ const RuleEffectivenessTool: React.FC<{
               </div>
               <div>
                 <h4 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">Dead Rule Cleanup Advisor</h4>
-                <p className="text-xs text-slate-500 mt-1">We identified <span className="font-extrabold text-red-650">{deadRules.length} dead rules</span> that have not fired a single failure in their last 30+ runs. Archiving them will streamline pipeline validation and improve execution times.</p>
+                <p className="text-xs text-slate-500 mt-1">We identified <span className="font-extrabold text-red-600">{deadRules.length} dead rules</span> that have not fired a single failure in their last 30+ runs. Archiving them will streamline pipeline validation and improve execution times.</p>
               </div>
             </div>
             <button

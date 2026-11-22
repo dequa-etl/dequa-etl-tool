@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import {
+import { ShieldCheck,
   Activity, Clock, TrendingUp, AlertTriangle,
   Trash2, CheckCircle2, HelpCircle,
   TrendingDown, RefreshCw, Layers, BadgeDollarSign,
@@ -422,7 +422,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
     return (
       <div className="space-y-4">
         <div className="h-12 w-72 bg-slate-100 dark:bg-slate-800 rounded-2xl animate-pulse" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
           {[0, 1, 2, 3].map(i => (
             <div key={i} className="h-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-4 animate-pulse">
               <div className="h-3 w-24 bg-slate-100 dark:bg-slate-800 rounded mb-3" />
@@ -586,7 +586,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
           onClick={() => setSubView('dashboard')}
           className={`px-4 py-2 text-xs font-bold border-b-2 transition-all ${
             subView === 'dashboard'
-              ? 'border-b-purple-500 text-purple-650 dark:text-purple-400 font-extrabold'
+              ? 'border-b-purple-500 text-purple-600 dark:text-purple-400 font-extrabold'
               : 'border-b-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
           }`}
         >
@@ -596,7 +596,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
           onClick={() => setSubView('performance')}
           className={`px-4 py-2 text-xs font-bold border-b-2 transition-all ${
             subView === 'performance'
-              ? 'border-b-purple-500 text-purple-650 dark:text-purple-400 font-extrabold'
+              ? 'border-b-purple-500 text-purple-600 dark:text-purple-400 font-extrabold'
               : 'border-b-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
           }`}
         >
@@ -720,7 +720,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
                     </div>
                   </div>
 
-                  <div className="flex-1 grid grid-cols-2 gap-x-5 gap-y-2.5">
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2.5">
                     {dimensions.map(d => (
                       <div key={d.key} className="flex flex-col group">
                         <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-400">
@@ -745,7 +745,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
               <div className="flex flex-col flex-1 justify-between">
                 <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
                   <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
-                    <Activity size={16} className="text-blue-600 dark:text-blue-455" />
+                    <Activity size={16} className="text-blue-600 dark:text-blue-400" />
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">SRE Operations &amp; SLA Compliance</h3>
@@ -754,13 +754,13 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
                 </div>
 
                 <div className="flex flex-col justify-between gap-4">
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     <div className="bg-gradient-to-br from-blue-500/5 via-blue-500/10 to-indigo-500/5 dark:from-blue-500/15 dark:to-indigo-500/5 hover:from-blue-500/10 hover:to-indigo-500/10 p-3 rounded-xl border border-blue-200/30 dark:border-blue-900/20 hover:border-blue-400/50 dark:hover:border-blue-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(59,130,246,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
                       <div className="text-slate-400 dark:text-slate-400 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
                         <Clock size={10} className="text-blue-500 animate-pulse" /> MTTD
                       </div>
                       <div className="text-xl font-black text-blue-600 dark:text-blue-400 tracking-tight leading-none mt-1">{(sre.mttd_minutes ?? 0).toFixed(1)}m</div>
-                      <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Detect</div>
+                      <div className="text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Detect</div>
                     </div>
 
                     <div className="bg-gradient-to-br from-emerald-500/5 via-emerald-500/10 to-teal-500/5 dark:from-emerald-500/15 dark:to-teal-500/5 hover:from-emerald-500/10 hover:to-teal-500/10 p-3 rounded-xl border border-emerald-200/30 dark:border-emerald-900/20 hover:border-emerald-400/50 dark:hover:border-emerald-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(16,185,129,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
@@ -768,7 +768,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
                         <Clock size={10} className="text-emerald-500" /> MTTR
                       </div>
                       <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight leading-none mt-1">{(sre.mttr_hours ?? 0).toFixed(1)}h</div>
-                      <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Resolve</div>
+                      <div className="text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Resolve</div>
                     </div>
 
                     <div className="bg-gradient-to-br from-purple-500/5 via-purple-500/10 to-pink-500/5 dark:from-purple-500/15 dark:to-pink-500/5 hover:from-purple-500/10 hover:to-pink-500/10 p-3 rounded-xl border border-purple-200/30 dark:border-purple-900/20 hover:border-purple-400/50 dark:hover:border-purple-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(168,85,247,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
@@ -776,7 +776,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
                         <Activity size={10} className="text-purple-500" /> Alert Noise
                       </div>
                       <div className="text-xl font-black text-purple-600 dark:text-purple-400 tracking-tight leading-none mt-1">{(sre.alert_fatigue_score ?? 0).toFixed(1)}%</div>
-                      <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Noise Index Ratio</div>
+                      <div className="text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-0.5">Noise Index Ratio</div>
                     </div>
                   </div>
 
@@ -792,9 +792,9 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
                     <div className="flex-1 overflow-y-auto max-h-[96px] pr-1 flex flex-col gap-2">
                       {(sre.sla_details || []).map((sla: any, idx: number) => {
                         const statusColors: any = {
-                          on_schedule: 'border-slate-200/20 dark:border-slate-800/40 text-emerald-700 dark:text-emerald-450 hover:border-emerald-350 dark:hover:border-emerald-800',
-                          at_risk: 'border-slate-200/20 dark:border-slate-800/40 text-amber-700 dark:text-amber-450 hover:border-amber-350 dark:hover:border-amber-800',
-                          breached: 'border-slate-200/20 dark:border-slate-800/40 text-rose-700 dark:text-rose-455 hover:border-rose-350 dark:hover:border-rose-800'
+                          on_schedule: 'border-slate-200/20 dark:border-slate-800/40 text-emerald-700 dark:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-800',
+                          at_risk: 'border-slate-200/20 dark:border-slate-800/40 text-amber-700 dark:text-amber-400 hover:border-amber-300 dark:hover:border-amber-800',
+                          breached: 'border-slate-200/20 dark:border-slate-800/40 text-rose-700 dark:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800'
                         };
                         const statusLabel: any = {
                           on_schedule: 'ON SCHEDULE',
@@ -865,7 +865,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
               <div className="flex flex-col flex-1">
                 <div className="flex items-center gap-2.5 pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
                   <div className="h-9 w-9 rounded-xl bg-orange-50 dark:bg-orange-950/20 flex items-center justify-center icon-glow-amber shrink-0">
-                    <BadgeDollarSign size={16} className="text-orange-500 dark:text-amber-450" />
+                    <BadgeDollarSign size={16} className="text-orange-500 dark:text-amber-400" />
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">GTM Business Value & Impact</h3>
@@ -887,7 +887,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
 
                 <div className="space-y-3">
                   <div>
-                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-650 dark:text-slate-400 mb-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
                       <span>GDPR/PII Tag Rule Coverage</span>
                       <span className="text-slate-800 dark:text-slate-200">{impact.compliance_coverage_percent}%</span>
                     </div>
@@ -897,7 +897,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-650 dark:text-slate-400 mb-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
                       <span>AI Rule Suggestion Acceptance</span>
                       <span className="text-slate-800 dark:text-slate-200">{aiPerf.acceptance_rate}%</span>
                     </div>
@@ -913,7 +913,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
                 <span className="text-[8px] font-black uppercase tracking-widest text-slate-400 mb-1.5 block">protected downstream systems</span>
                 <div className="flex flex-wrap gap-1.5">
                   {(impact.protected_systems || []).slice(0, 3).map((sys: string, sIdx: number) => (
-                    <span key={sIdx} className="px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-800 border border-slate-150/40 dark:border-slate-800 text-[9px] font-semibold text-slate-600 dark:text-slate-400 select-none">
+                    <span key={sIdx} className="px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200/40 dark:border-slate-800 text-[9px] font-semibold text-slate-600 dark:text-slate-400 select-none">
                       {sys}
                     </span>
                   ))}
@@ -932,7 +932,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
                 <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-2.5">
                     <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-blue-950/20 flex items-center justify-center icon-glow-blue shrink-0">
-                      <Layers size={16} className="text-blue-600 dark:text-blue-455" />
+                      <Layers size={16} className="text-blue-600 dark:text-blue-400" />
                     </div>
                     <div>
                       <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Rule Effectiveness &amp; Dead Rule Advisor</h3>
@@ -1092,7 +1092,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
 
                         {/* Status sequence bulbs */}
                         <div className="flex items-center gap-1 pt-1.5">
-                          <span className="text-[9px] font-bold text-slate-455 uppercase mr-1">History:</span>
+                          <span className="text-[9px] font-bold text-slate-400 uppercase mr-1">History:</span>
                           {fp.status_history.map((st: string, sIdx: number) => (
                             <span
                               key={sIdx}
@@ -1123,7 +1123,7 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
           {/* Selector & Actions */}
           <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/60 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
             <div className="flex items-center gap-3">
-              <Database size={16} className="text-purple-550 shrink-0" />
+              <Database size={16} className="text-purple-500 shrink-0" />
               <div>
                 <label className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest block mb-0.5">Target Pipeline</label>
                 <select

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Sparkles, Layers, ArrowUpDown } from 'lucide-react';
+import { Send, Bell, Plus, Trash2, Loader2, Play, AlertTriangle, Check, ShieldCheck, ToggleLeft, ToggleRight, CheckCircle, Eye, EyeOff, Inbox, Edit3, RefreshCw, Code2, ArrowLeft, ArrowRight, LayoutGrid, List, Copy, Search, ChevronLeft, ChevronRight, ChevronDown, X, Sparkles, Layers, ArrowUpDown } from 'lucide-react';
 import { apiService, phase11Service } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { toast } from '../utils/toast';
@@ -727,7 +727,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                   </div>
 
                   {newChannel.use_custom_smtp && (
-                    <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                       <div>
                         <label htmlFor="modal-smtp-host" className={labelCls}>SMTP Host *</label>
                         <input
@@ -801,7 +801,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
               {newChannel.channel_type === 'jira' && (
                 <div className="space-y-3 p-4 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
                   <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide block">Jira Authentication</span>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="col-span-2">
                       <label htmlFor="modal-jira-project" className={labelCls}>Jira Project Key *</label>
                       <input
@@ -842,7 +842,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                           type="button"
                           aria-label={showModalSmtpPassword ? 'Hide token' : 'Show token'}
                           onClick={() => setShowModalSmtpPassword(p => !p)}
-                          className="absolute right-2 top-2.5 text-slate-400 hover:text-slate-650 transition-colors"
+                          className="absolute right-2 top-2.5 text-slate-400 hover:text-slate-600 transition-colors"
                         >
                           {showModalSmtpPassword ? <EyeOff size={14} /> : <Eye size={14} />}
                         </button>
@@ -876,7 +876,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                   <span className="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wide flex items-center gap-1.5">
                     <RefreshCw size={11} /> Webhook Retry on Failure
                   </span>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label htmlFor="modal-max-retries" className={labelCls}>Max Retries</label>
                       <input
@@ -942,7 +942,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                 <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide flex items-center gap-1.5">
                   <ShieldCheck size={11} /> Rate Storm Protection
                 </span>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="modal-rate-limit-max" className={labelCls}>Max Alerts</label>
                     <input
@@ -1833,7 +1833,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
                         type="button"
                         onClick={() => handleToggleActive(channel)}
                         disabled={actionLoadingId === channel.id}
-                        className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-semibold transition-all py-1 px-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-855"
+                        className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-semibold transition-all py-1 px-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"
                       >
                         {channel.is_active ? (
                           <>
@@ -2003,7 +2003,7 @@ export const AlertSettings: React.FC<AlertSettingsProps> = ({ currentUser, envir
       </div>
 
       {/* Alert Feed Log */}
-      <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-805">
+      <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
         {/* Title row */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>

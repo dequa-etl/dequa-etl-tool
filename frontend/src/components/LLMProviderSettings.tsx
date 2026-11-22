@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import {
+import { Cpu,
   Eye, EyeOff, CheckCircle2, Loader2, AlertTriangle,
   Zap, Globe, Key, Star, ExternalLink, X,
   Brain, ChevronDown, Info, LayoutGrid, List, Search,

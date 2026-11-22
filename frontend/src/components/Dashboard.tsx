@@ -159,7 +159,7 @@ const StatusBadge: React.FC<{ job: Job }> = ({ job }) => {
           <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1 overflow-hidden">
             <div className="bg-blue-500 h-1 rounded-full transition-all duration-500 ease-out" style={{ width: `${progress_percent ?? 0}%` }} />
           </div>
-          {remainingText && <div className="text-[8px] text-slate-450 dark:text-slate-400 font-mono text-right">{remainingText}</div>}
+          {remainingText && <div className="text-[8px] text-slate-400 dark:text-slate-400 font-mono text-right">{remainingText}</div>}
         </div>
         {hasRunInfo && <RunInfoPanel />}
       </div>
@@ -1527,7 +1527,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
   if (loading) return (
     <div className="space-y-6">
       {/* KPI card skeletons */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[0, 1, 2, 3].map(i => (
           <div key={i} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 border-l-4 border-l-slate-200 dark:border-l-slate-700">
             <div className="flex items-start justify-between">
@@ -1599,7 +1599,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
   const DragHandle = ({ title }: { title: string }) => (
     isGridMode ? (
-      <div className="drag-handle cursor-move bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700/80 px-4 py-1.5 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-widest border-b border-slate-150 dark:border-slate-800/80 rounded-t-2xl select-none shrink-0">
+      <div className="drag-handle cursor-move bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700/80 px-4 py-1.5 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-widest border-b border-slate-200 dark:border-slate-800/80 rounded-t-2xl select-none shrink-0">
         <span>{title}</span>
         <span>⋮⋮</span>
       </div>
@@ -1646,7 +1646,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           </span>
         </div>
         {/* Two-column body */}
-        <div className="flex-1 grid grid-cols-2 min-h-0 divide-x divide-slate-100 dark:divide-slate-800">
+        <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 min-h-0 divide-x divide-slate-100 dark:divide-slate-800">
 
           {/* Left: Active Alerts */}
           <div className="flex flex-col p-4 min-h-0">
@@ -1829,12 +1829,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                   </>
                 ) : hoveredFreshnessSegment === 'on_time' ? (
                   <>
-                    <span className="text-2xl font-black text-emerald-600 dark:text-emerald-450 leading-none transition-all duration-200">{onTime}</span>
+                    <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 leading-none transition-all duration-200">{onTime}</span>
                     <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">On Time</span>
                   </>
                 ) : hoveredFreshnessSegment === 'late' ? (
                   <>
-                    <span className="text-2xl font-black text-amber-505 dark:text-amber-400 leading-none transition-all duration-200">{late}</span>
+                    <span className="text-2xl font-black text-amber-500 dark:text-amber-400 leading-none transition-all duration-200">{late}</span>
                     <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">Late</span>
                   </>
                 ) : (
@@ -2418,7 +2418,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         <div className="flex-1 flex flex-col min-h-0 p-5">
           <div className="flex items-center gap-2 mb-4">
             <div className="h-8 w-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 flex items-center justify-center">
-              <Target size={16} className="text-emerald-600 dark:text-emerald-450" />
+              <Target size={16} className="text-emerald-600 dark:text-emerald-400" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Fleet Data Quality Score (DQS)</h3>
@@ -2428,7 +2428,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
           {obsLoading ? (
             <div className="flex-1 flex items-center justify-center">
-              <Loader2 className="animate-spin text-slate-400 dark:text-slate-655" size={24} />
+              <Loader2 className="animate-spin text-slate-400 dark:text-slate-600" size={24} />
             </div>
           ) : (
             <div className="flex items-center gap-6 flex-1 min-h-0">
@@ -2485,7 +2485,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 </div>
               </div>
 
-              <div className="flex-1 grid grid-cols-2 gap-x-5 gap-y-2.5">
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2.5">
                 {dimensions.map(d => (
                   <div key={d.key} className="flex flex-col group">
                     <div className="flex items-center justify-between text-[10px] font-bold text-slate-600 dark:text-slate-400 select-none">
@@ -2538,13 +2538,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             </div>
           ) : (
             <div className="flex flex-col flex-1 min-h-0 justify-between gap-4">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <div className="bg-gradient-to-br from-blue-500/5 via-blue-500/10 to-indigo-500/5 dark:from-blue-950/15 dark:to-indigo-950/5 hover:from-blue-500/10 hover:to-indigo-500/10 p-3 rounded-xl border border-blue-200/30 dark:border-blue-900/20 hover:border-blue-400/50 dark:hover:border-blue-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(59,130,246,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
                   <div className="text-slate-400 dark:text-slate-500 text-[8px] font-black uppercase tracking-wider flex items-center justify-center gap-1">
                     <Clock size={10} className="text-blue-500 animate-pulse" /> MTTD
                   </div>
                   <div className="text-xl font-black text-blue-600 dark:text-blue-400 tracking-tight leading-none mt-1">{sre.mttd_minutes.toFixed(1)}m</div>
-                  <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Detect</div>
+                  <div className="text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Detect</div>
                 </div>
 
                 <div className="bg-gradient-to-br from-emerald-500/5 via-emerald-500/10 to-teal-500/5 dark:from-emerald-950/15 dark:to-teal-950/5 hover:from-emerald-500/10 hover:to-teal-500/10 p-3 rounded-xl border border-emerald-200/30 dark:border-emerald-900/20 hover:border-emerald-400/50 dark:hover:border-emerald-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(16,185,129,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
@@ -2552,7 +2552,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     <Clock size={10} className="text-emerald-500" /> MTTR
                   </div>
                   <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight leading-none mt-1">{sre.mttr_hours.toFixed(1)}h</div>
-                  <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Resolve</div>
+                  <div className="text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-0.5">Time to Resolve</div>
                 </div>
 
                 <div className="bg-gradient-to-br from-purple-500/5 via-purple-500/10 to-pink-500/5 dark:from-purple-950/15 dark:to-pink-950/5 hover:from-purple-500/10 hover:to-pink-500/10 p-3 rounded-xl border border-purple-200/30 dark:border-purple-900/20 hover:border-purple-400/50 dark:hover:border-purple-700/50 shadow-sm hover:shadow-[0_4px_20px_rgba(168,85,247,0.15)] transition-all duration-300 transform hover:-translate-y-0.5 text-center flex flex-col justify-between h-20">
@@ -2560,7 +2560,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                     <Activity size={10} className="text-purple-500" /> Alert Noise
                   </div>
                   <div className="text-xl font-black text-purple-600 dark:text-purple-400 tracking-tight leading-none mt-1">{sre.alert_fatigue_score.toFixed(1)}%</div>
-                  <div className="text-[8px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest mt-0.5">Noise Index Ratio</div>
+                  <div className="text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-0.5">Noise Index Ratio</div>
                 </div>
               </div>
 
@@ -2576,9 +2576,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 <div className="flex-1 overflow-y-auto max-h-[100px] pr-1 flex flex-col gap-2">
                   {(sre.sla_details || []).map((sla: any, idx: number) => {
                     const statusColors: any = {
-                      on_schedule: 'border-slate-200/40 dark:border-slate-800/40 text-emerald-700 dark:text-emerald-450 hover:border-emerald-350 dark:hover:border-emerald-800',
-                      at_risk: 'border-slate-200/40 dark:border-slate-800/40 text-amber-700 dark:text-amber-450 hover:border-amber-350 dark:hover:border-amber-800',
-                      breached: 'border-slate-200/40 dark:border-slate-800/40 text-rose-700 dark:text-rose-455 hover:border-rose-350 dark:hover:border-rose-800'
+                      on_schedule: 'border-slate-200/40 dark:border-slate-800/40 text-emerald-700 dark:text-emerald-400 hover:border-emerald-300 dark:hover:border-emerald-800',
+                      at_risk: 'border-slate-200/40 dark:border-slate-800/40 text-amber-700 dark:text-amber-400 hover:border-amber-300 dark:hover:border-amber-800',
+                      breached: 'border-slate-200/40 dark:border-slate-800/40 text-rose-700 dark:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800'
                     };
                     const statusLabel: any = {
                       on_schedule: 'ON SCHEDULE',
@@ -2651,7 +2651,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
         <div className="flex-1 flex flex-col min-h-0 p-5">
           <div className="flex items-center gap-2 mb-4">
             <div className="h-8 w-8 rounded-lg bg-amber-50 dark:bg-amber-950/20 flex items-center justify-center">
-              <DollarSign size={16} className="text-amber-600 dark:text-emerald-450" />
+              <DollarSign size={16} className="text-amber-600 dark:text-emerald-400" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Business Impact &amp; Compliance</h3>
@@ -2706,7 +2706,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 </span>
                 <div className="flex flex-wrap gap-1.5 max-h-[50px] overflow-y-auto pr-1">
                   {(business.protected_systems || []).map((sys: string, idx: number) => (
-                    <span key={idx} className="px-2 py-1 rounded-lg bg-slate-50/60 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 border border-slate-150 dark:border-slate-800/80 hover:border-teal-350 dark:hover:border-teal-700/60 transition-all select-none text-[9px] font-semibold flex items-center gap-1.5">
+                    <span key={idx} className="px-2 py-1 rounded-lg bg-slate-50/60 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800/80 hover:border-teal-300 dark:hover:border-teal-700/60 transition-all select-none text-[9px] font-semibold flex items-center gap-1.5">
                       <span className="h-1 w-1 rounded-full bg-teal-500 shadow-sm" />
                       {sys}
                     </span>
@@ -2836,7 +2836,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                   </>
                 ) : hoveredHealthSegment === 'healthy' ? (
                   <>
-                    <span className="text-2xl font-black text-emerald-600 dark:text-emerald-450 leading-none transition-all duration-200">{healthy}</span>
+                    <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 leading-none transition-all duration-200">{healthy}</span>
                     <span className="text-[10px] font-bold text-slate-400 uppercase mt-1 transition-all duration-200">Healthy</span>
                   </>
                 ) : hoveredHealthSegment === 'degraded' ? (
@@ -2870,7 +2870,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 >
                   <div className="flex items-center gap-2">
                     <span className={`h-2.5 w-2.5 rounded-[3px] ${color} shrink-0 transition-transform ${hoveredHealthSegment === key ? 'scale-125' : ''}`} />
-                    <span className={`text-xs font-semibold ${hoveredHealthSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-655 dark:text-slate-400'}`}>{label}</span>
+                    <span className={`text-xs font-semibold ${hoveredHealthSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400'}`}>{label}</span>
                   </div>
                   <span className={`text-xs font-black ${hoveredHealthSegment === key ? 'text-slate-900 dark:text-slate-100' : 'text-slate-800 dark:text-slate-200'}`}>
                     {count} <span className="text-slate-400 font-normal">({total > 0 ? Math.round((count / total) * 100) : 0}%)</span>
@@ -3349,7 +3349,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-sm overflow-hidden">
             <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Copy size={16} className="text-purple-650" />
+                <Copy size={16} className="text-purple-600" />
                 <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 font-sans">Clone/Share Pipeline</h3>
               </div>
               <button onClick={() => setShowClonePipelineModal(false)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
@@ -3357,7 +3357,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               </button>
             </div>
             <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-505 dark:text-slate-450 leading-relaxed font-medium">
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
                 Duplicate pipeline <span className="font-semibold text-slate-700 dark:text-slate-300">"{pipelineNameToClone}"</span> to another environment. If target connections with the same name do not exist, they will be cloned automatically.
               </p>
               <div>
@@ -3365,7 +3365,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 <select
                   value={selectedTargetEnvId || ''}
                   onChange={(e) => setSelectedTargetEnvId(Number(e.target.value))}
-                  className="w-full text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-2.5 py-2 text-slate-750 focus:outline-none"
+                  className="w-full text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-2.5 py-2 text-slate-700 focus:outline-none"
                 >
                   <option value="" disabled>-- Select Environment --</option>
                   {environments
@@ -3427,7 +3427,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 </div>
               ) : compareResult ? (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800/40 rounded-xl p-3 text-center">
                       <div className="text-2xl font-black text-red-600 dark:text-red-400">{compareResult.new_anomalies ?? 0}</div>
                       <div className="text-[10px] font-semibold text-red-500 uppercase tracking-wider mt-0.5">New Anomalies</div>

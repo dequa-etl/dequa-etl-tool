@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List, Users, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, HelpCircle } from 'lucide-react';
+import { Clock, UserCheck, ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List, Users, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, HelpCircle } from 'lucide-react';
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { StandardKPIGrid, StandardMetricsCard } from './ui';
@@ -789,7 +789,7 @@ export const UserManagement: React.FC = () => {
                   type="button"
                   onClick={handleBulkDeleteUsers}
                   disabled={bulkDeleting}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-red-650 hover:bg-red-750 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 hover:shadow-md shrink-0 focus:outline-none disabled:opacity-50"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 hover:shadow-md shrink-0 focus:outline-none disabled:opacity-50"
                 >
                   {bulkDeleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
                   Delete Selected ({selectedIds.length})
@@ -978,7 +978,7 @@ export const UserManagement: React.FC = () => {
                             </div>
                             <div>
                               <div className="flex items-center gap-2">
-                                <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">{user.email}</span>
+                                <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{user.email}</span>
                                 {user.status === 'invited' && (
                                   <span className="rounded-full px-2 py-0.5 bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800 text-[9px] font-bold flex items-center gap-1">
                                     <Mail size={8} /> Invited
@@ -1203,7 +1203,7 @@ export const UserManagement: React.FC = () => {
                           )}
                         </div>
                         <div>
-                          <span className="text-sm font-semibold text-slate-800 block">{session.device}</span>
+                          <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 block">{session.device}</span>
                           <span className="text-xs text-slate-400 block mt-0.5">
                             Active {session.activeSince}{session.isCurrent && ' · Current session'}
                           </span>
@@ -1330,7 +1330,7 @@ export const UserManagement: React.FC = () => {
                     <div className="h-10 w-10 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center mx-auto text-blue-600">
                       <Key size={18} />
                     </div>
-                    <h4 className="text-sm font-semibold text-slate-800">Invitation Link Generated</h4>
+                    <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Invitation Link Generated</h4>
                     <p className="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
                       Share the setup link below with{' '}
                       <span className="font-semibold text-blue-600">{generatedInvite.email}</span>{' '}
@@ -1487,7 +1487,7 @@ export const UserManagement: React.FC = () => {
             <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3">
                 <div className="h-9 w-9 rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/50 flex items-center justify-center">
-                  <ShieldCheck size={16} className="text-green-600 dark:text-green-450" />
+                  <ShieldCheck size={16} className="text-green-600 dark:text-green-400" />
                 </div>
                 <div>
                   <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -1526,7 +1526,7 @@ export const UserManagement: React.FC = () => {
                         <select
                           value={ep.role}
                           onChange={(e) => handleEnvRoleChange(ep.environment_id, e.target.value)}
-                          className="text-xs font-medium bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-2 py-1 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-550"
+                          className="text-xs font-medium bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-2 py-1 text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-blue-500"
                         >
                           <option value="none">No Access</option>
                           <option value="viewer">Viewer (Read-Only)</option>
@@ -1545,7 +1545,7 @@ export const UserManagement: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedUserForPerms(null)}
-                className="px-3.5 py-1.5 border border-slate-255 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="px-3.5 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 Cancel
               </button>

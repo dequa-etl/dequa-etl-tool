@@ -681,7 +681,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             </button>
           </div>
           
-          <div ref={editorContainerRef} className="flex-1 relative rounded-xl border border-slate-200 dark:border-slate-750 overflow-visible bg-slate-950">
+          <div ref={editorContainerRef} className="flex-1 relative rounded-xl border border-slate-200 dark:border-slate-700 overflow-visible bg-slate-950">
             {/* ── Autocomplete dropdown (portaled so it renders above other layers) ── */}
             {acVisible && acDropdownRect && acSuggestions.length > 0 && createPortal(
               <div
@@ -782,7 +782,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             {queryResult && queryResult.rows?.length > 0 && (
               <button 
                 onClick={downloadCsv}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-400 flex items-center gap-1 border border-slate-200 dark:border-slate-750 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800"
+                className="text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-400 flex items-center gap-1 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800"
               >
                 <Download size={12} /> Export CSV
               </button>
@@ -832,7 +832,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             className={`flex-1 text-center py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-all ${
               activeTab === 'history' 
                 ? 'border-b-blue-500 text-blue-600 bg-white dark:bg-slate-900' 
-                : 'border-b-transparent text-slate-400 hover:text-slate-650'
+                : 'border-b-transparent text-slate-400 hover:text-slate-600'
             }`}
           >
             <History size={13} /> History
@@ -842,7 +842,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             className={`flex-1 text-center py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-all ${
               activeTab === 'library' 
                 ? 'border-b-blue-500 text-blue-600 bg-white dark:bg-slate-900' 
-                : 'border-b-transparent text-slate-400 hover:text-slate-650'
+                : 'border-b-transparent text-slate-400 hover:text-slate-600'
             }`}
           >
             <Bookmark size={13} /> Library
@@ -893,18 +893,18 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             <div className="space-y-4">
               {/* Save Form */}
               <form onSubmit={handleSaveQuery} className="p-3 bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5 shadow-inner">
-                <span className="text-[10px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-wider block">Save current query</span>
+                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">Save current query</span>
                 <div className="space-y-2">
                   <input
                     type="text"
                     placeholder="Query title (e.g. sales diff)"
                     value={queryName}
                     onChange={(e) => setQueryName(e.target.value)}
-                    className="w-full text-xs px-2.5 py-1.5 border border-slate-200 dark:border-slate-750 rounded-lg dark:bg-slate-800/40 bg-transparent outline-none"
+                    className="w-full text-xs px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg dark:bg-slate-800/40 bg-transparent outline-none"
                   />
                   <button
                     type="submit"
-                    className="w-full btn-secondary text-[10px] py-1.5 font-bold flex items-center justify-center gap-1 text-slate-600 border border-slate-200 dark:border-slate-750"
+                    className="w-full btn-secondary text-[10px] py-1.5 font-bold flex items-center justify-center gap-1 text-slate-600 border border-slate-200 dark:border-slate-700"
                   >
                     <Bookmark size={11} /> Save to Library
                   </button>

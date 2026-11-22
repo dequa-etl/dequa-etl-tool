@@ -86,12 +86,12 @@ const SupportSection: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-655 flex items-center justify-center">
+        <div className="h-10 w-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center">
           <LifeBuoy size={20} />
         </div>
         <div>
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Help Desk & Ticketing</h2>
-          <p className="text-xs text-slate-505 dark:text-slate-400">Open tickets, inspect your SLA entitlements, or view operational runbooks.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Open tickets, inspect your SLA entitlements, or view operational runbooks.</p>
         </div>
       </div>
 
@@ -209,13 +209,13 @@ const SupportSection: React.FC = () => {
                 } as Record<string, string>)[t.status || 'Open'] || 'bg-slate-50 text-slate-700 border border-slate-200';
 
                 return (
-                  <div key={t.id} className="border border-slate-150 dark:border-slate-800 rounded-lg p-3 bg-slate-50/50 dark:bg-slate-950/20 text-xs">
+                  <div key={t.id} className="border border-slate-200 dark:border-slate-800 rounded-lg p-3 bg-slate-50/50 dark:bg-slate-950/20 text-xs">
                     <div className="flex items-start justify-between gap-3">
                       <span className="font-bold text-slate-800 dark:text-slate-200 leading-snug">{t.subject}</span>
                       <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 uppercase tracking-wide ${badgeColor}`}>{t.status}</span>
                     </div>
                     <p className="text-slate-500 dark:text-slate-400 mt-1 leading-normal line-clamp-3">{t.description}</p>
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 mt-2.5 pt-2 border-t border-slate-105 dark:border-slate-800/50">
+                    <div className="flex items-center justify-between text-[10px] text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/50">
                       <span>Severity: <strong className="uppercase font-semibold text-rose-500">{t.severity}</strong></span>
                       <span>{new Date(t.created_at).toLocaleDateString()}</span>
                     </div>
@@ -516,7 +516,7 @@ const CONTENT: Record<DocSection, React.ReactNode> = {
           <BookOpen size={24} className="text-blue-600" />
         </div>
         <div>
-          <h2 className="text-xl font-extrabold text-slate-800">Dequa ETL — Documentation</h2>
+          <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">Dequa ETL — Documentation</h2>
           <p className="text-xs text-blue-600 font-semibold tracking-wider uppercase mt-0.5">AI-Powered Data Quality & Reconciliation SaaS</p>
         </div>
       </div>
@@ -567,7 +567,7 @@ const CONTENT: Record<DocSection, React.ReactNode> = {
   /* ── Quick Start ──────────────────────────────────────────────────────── */
   quickstart: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Quick Start Guide</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Quick Start Guide</h2>
       <p className="text-sm text-slate-500 mb-6">Get your first data reconciliation pipeline running in under 10 minutes.</p>
 
       <div className="p-4 rounded-lg bg-blue-50 border border-blue-200 mb-6">
@@ -648,7 +648,7 @@ docker-compose up -d`} />
   /* ── Auth & Security ──────────────────────────────────────────────────── */
   auth: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Authentication &amp; Security</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Authentication &amp; Security</h2>
       <p className="text-sm text-slate-500 mb-6">Dequa ETL uses JWT-based authentication with optional two-factor authentication and account lockout protection.</p>
 
       <Section title="Login Flow">
@@ -704,7 +704,7 @@ X-API-Key: <your-api-key>`} />
   /* ── Dashboard ────────────────────────────────────────────────────────── */
   dashboard: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Reconciliation Dashboard</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Reconciliation Dashboard</h2>
       <p className="text-sm text-slate-500 mb-6">Your real-time command center for data quality health. Monitor KPIs, trends, anomalies, and pipeline health at a glance.</p>
 
       <Section title="KPI Cards">
@@ -786,7 +786,7 @@ X-API-Key: <your-api-key>`} />
   /* ── Data Connections ─────────────────────────────────────────────────── */
   connections: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Data Connections</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Data Connections</h2>
       <p className="text-sm text-slate-500 mb-6">Register, test, and manage database connections. Supports 10+ database types with SSH tunnel support.</p>
 
       <Callout type="info">
@@ -881,7 +881,7 @@ X-API-Key: <your-api-key>`} />
   /* ── Validation Pipelines ─────────────────────────────────────────────── */
   pipelines: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Validation Pipelines</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Validation Pipelines</h2>
       <p className="text-sm text-slate-500 mb-6">Create, schedule, and manage data reconciliation pipelines using a guided 3-step wizard.</p>
 
       <Callout type="info">
@@ -971,7 +971,7 @@ X-API-Key: <your-api-key>`} />
   /* ── AI Playground ────────────────────────────────────────────────────── */
   playground: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">AI Agent Playground</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">AI Agent Playground</h2>
       <p className="text-sm text-slate-500 mb-6">Generate PySpark and Python validation test scripts using natural language. Powered by CrewAI + Ollama.</p>
 
       <Callout type="info">
@@ -1033,7 +1033,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
   /* ── AI Agent Builder ─────────────────────────────────────────────────── */
   agents: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">AI Agent Builder</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">AI Agent Builder</h2>
       <p className="text-sm text-slate-500 mb-6">Create, edit, and configure custom AI agent personas to automate complex data quality operations and data troubleshooting.</p>
 
       <Callout type="warn">
@@ -1061,7 +1061,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
   /* ── Alerts ───────────────────────────────────────────────────────────── */
   alerts: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Alerts &amp; Webhooks</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Alerts &amp; Webhooks</h2>
       <p className="text-sm text-slate-500 mb-6">Configure multi-channel notifications for pipeline failures, anomalies, and SLA breaches.</p>
 
       <Callout type="info">
@@ -1117,7 +1117,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
   /* ── Reports ──────────────────────────────────────────────────────────── */
   reports: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Scheduled Reports</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Scheduled Reports</h2>
       <p className="text-sm text-slate-500 mb-6">Schedule automated email reports summarizing pipeline health, quality scores, and validation trends.</p>
 
       <Callout type="info">
@@ -1154,7 +1154,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
   /* ── System Health ────────────────────────────────────────────────────── */
   health: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">System Health</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">System Health</h2>
       <p className="text-sm text-slate-500 mb-6">Monitor infrastructure health, LLM provider status, service latency, and real-time system metrics.</p>
 
       <Callout type="warn">
@@ -1188,7 +1188,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
         <p className="text-xs text-slate-500 leading-relaxed">
           Adjust warn/critical thresholds for CPU, memory, disk, and latency from the Settings icon in the System Health header. Changes persist in localStorage.
         </p>
-        <div className="grid grid-cols-2 gap-2 mt-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
           {[
             { metric: 'CPU Warn',      default: '60%' },
             { metric: 'CPU Critical',  default: '80%' },
@@ -1199,7 +1199,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
           ].map(t => (
             <div key={t.metric} className="flex justify-between p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
               <span className="text-slate-500">{t.metric}</span>
-              <span className="text-slate-800 font-mono font-semibold">{t.default}</span>
+              <span className="text-slate-800 dark:text-slate-200 font-mono font-semibold">{t.default}</span>
             </div>
           ))}
         </div>
@@ -1210,7 +1210,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
   /* ── Data Lineage ─────────────────────────────────────────────────────── */
   lineage: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Data Lineage</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Data Lineage</h2>
       <p className="text-sm text-slate-500 mb-6">Visualize the full provenance of your data across Bronze, Silver, and Gold medallion layers.</p>
 
       <Section title="Lineage Graph">
@@ -1237,7 +1237,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
   /* ── Validation History ───────────────────────────────────────────────── */
   history: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Validation History</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Validation History</h2>
       <p className="text-sm text-slate-500 mb-6">Full audit log of every pipeline execution, assertion result, and AI diagnostic generated by Dequa.</p>
 
       <Callout type="info">
@@ -1271,7 +1271,7 @@ print("✓ Validation passed: all order IDs reconciled")`} />
   /* ── User Management ──────────────────────────────────────────────────── */
   management: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">User Management</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">User Management</h2>
       <p className="text-sm text-slate-500 mb-6">Provision and manage team members within your tenant. Accessible to Superadmin and Tenant Admin roles only.</p>
 
       <Callout type="warn">
@@ -1310,7 +1310,7 @@ curl -X POST https://your-dequa-host/api/v1/pipelines/{id}/run \\
   /* ── API Reference ────────────────────────────────────────────────────── */
   api: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">API Reference</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">API Reference</h2>
       <p className="text-sm text-slate-500 mb-6">Dequa ETL exposes a REST API at <code className="text-blue-600">/api/v1/</code>. Authenticate with a JWT Bearer token or API key.</p>
 
       <Section title="Base URL">
@@ -1465,7 +1465,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
   /* ── Keyboard Shortcuts ───────────────────────────────────────────────── */
   shortcuts: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Keyboard Shortcuts</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Keyboard Shortcuts</h2>
       <p className="text-sm text-slate-500 mb-6">Navigate and operate Dequa ETL faster with these keyboard shortcuts.</p>
 
       <Section title="Global Navigation">
@@ -1515,7 +1515,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
   /* ── FAQ ──────────────────────────────────────────────────────────────── */
   faq: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Frequently Asked Questions</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Frequently Asked Questions</h2>
       <p className="text-sm text-slate-500 mb-6">Common questions about Dequa ETL setup, configuration, and usage.</p>
 
       {[
@@ -1574,7 +1574,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
   /* ── Troubleshooting ──────────────────────────────────────────────────── */
   troubleshooting: (
     <div>
-      <h2 className="text-xl font-extrabold text-slate-800 mb-2">Troubleshooting</h2>
+      <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 mb-2">Troubleshooting</h2>
       <p className="text-sm text-slate-500 mb-6">Common issues and how to resolve them.</p>
 
       <Section title="Backend / API Issues">
@@ -1686,7 +1686,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
           <BookMarked size={24} className="text-emerald-600" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-slate-800">Data Catalog</h2>
+          <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100">Data Catalog</h2>
           <p className="text-sm text-slate-500 mt-0.5">Business glossary, schema introspection, PII governance and field lineage in one place.</p>
         </div>
       </div>
@@ -1792,7 +1792,7 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
         </Callout>
 
         <p className="text-xs font-semibold text-slate-600 mt-4 mb-2">Supported PII Tag Types</p>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {[
             ['EMAIL',       'Email addresses — hash masking recommended'],
             ['SSN',         'US Social Security Numbers — HIPAA/CCPA restricted'],
@@ -2162,7 +2162,7 @@ export const Documentation: React.FC<DocumentationProps> = () => {
               <BookOpen size={14} className="text-white" />
             </div>
             <div className="flex-1 min-w-0">
-              <span className="text-sm font-extrabold text-slate-800 block leading-tight">Documentation</span>
+              <span className="text-sm font-extrabold text-slate-800 dark:text-slate-100 block leading-tight">Documentation</span>
               <span className="text-[10px] text-slate-500">Guides &amp; references</span>
             </div>
             <button className="md:hidden p-1 rounded-lg hover:bg-white dark:hover:bg-slate-800 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors" onClick={() => setNavOpen(false)}>

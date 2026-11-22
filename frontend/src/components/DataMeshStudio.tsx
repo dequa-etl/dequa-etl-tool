@@ -252,7 +252,7 @@ export const DataMeshStudio: React.FC = () => {
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-3 line-clamp-2 leading-relaxed">{dom.description}</p>
 
-                <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
                   <div>
                     <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Products</span>
                     <p className="font-bold text-slate-900 dark:text-white mt-0.5">{dom.data_products_count}</p>
@@ -380,7 +380,7 @@ export const DataMeshStudio: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Target Domain</label>
                   <select
@@ -403,7 +403,7 @@ export const DataMeshStudio: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Format</label>
                   <select

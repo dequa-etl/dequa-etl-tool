@@ -17,6 +17,9 @@ from dequa_sdk.lineage import LineageClient
 from dequa_sdk.incidents import IncidentsClient
 from dequa_sdk.query import QueryClient
 from dequa_sdk.trust import TrustClient
+from dequa_sdk.cdc import CdcClient
+from dequa_sdk.reverse_etl import ReverseEtlClient
+from dequa_sdk.ai import AiClient
 
 
 class Client:
@@ -43,6 +46,9 @@ class Client:
         self.incidents = IncidentsClient(self)
         self.query = QueryClient(self)
         self.trust = TrustClient(self)
+        self.cdc = CdcClient(self)
+        self.reverse_etl = ReverseEtlClient(self)
+        self.ai = AiClient(self)
 
     def _headers(self) -> Dict[str, str]:
         headers = {"Content-Type": "application/json"}

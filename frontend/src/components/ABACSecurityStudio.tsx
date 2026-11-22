@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Lock, Eye, Key, CheckCircle, Database } from 'lucide-react';
+import { ShieldCheck, Shield, Lock, Eye, Key, CheckCircle, Database } from 'lucide-react';
 import { apiService } from '../services/api';
 import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
@@ -379,7 +379,7 @@ export const ABACSecurityStudio: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Target Table</label>
                   <input
@@ -414,7 +414,7 @@ export const ABACSecurityStudio: React.FC = () => {
 
               <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
                 <span className="font-semibold text-slate-700 dark:text-slate-300 block">Column Masking Rules (CLS)</span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   <div>
                     <label className="text-[10px] text-slate-400 block mb-0.5">Email:</label>
                     <select

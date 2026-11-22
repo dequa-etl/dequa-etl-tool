@@ -218,7 +218,7 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
           )}
 
           {licenseStatus && (
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
               <div>
                 <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide mb-1.5">Tier</p>
                 <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest ${tierBadgeStyles[licenseStatus.tier] ?? tierBadgeStyles.trial}`}>
@@ -254,7 +254,7 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
               </div>
               <div className="col-span-2">
                 <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide mb-1.5">License Key</p>
-                <p className="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800 rounded-lg px-3 py-2 inline-block">
+                <p className="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 inline-block">
                   {licenseStatus.license_key_preview || 'No key applied'}
                 </p>
               </div>
@@ -321,14 +321,14 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
               </button>
             </form>
           ) : (
-            <div className="flex items-start gap-2.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800 rounded-xl p-3 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="flex items-start gap-2.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-[11px] text-slate-500 dark:text-slate-400">
               <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-500" />
               <span>Only workspace administrators can activate a license key. Contact your administrator to apply a new key.</span>
             </div>
           )}
 
           <div className="mt-auto pt-5">
-            <div className="bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800 rounded-xl p-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            <div className="bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
               This is a self-hosted installation. To purchase or renew a license, contact your account manager.
             </div>
           </div>
