@@ -182,9 +182,9 @@ class TestBillingEndpoints(unittest.TestCase):
         self.assertEqual(custom_feat["title"], "Alembic DB migrations dashboard")
         self.assertEqual(custom_feat["votes"], 1)
 
-        # Verify total count is now 5
+        # Verify total count increased by 1 after creating custom feature
         response = self.client.get("/api/v1/feedback/features")
-        self.assertEqual(len(response.json()), 5)
+        self.assertEqual(len(response.json()), len(features) + 1)
         print("  ✅ Feedback & voting endpoints verified successfully")
 
     def test_signup_and_email_verification(self):
