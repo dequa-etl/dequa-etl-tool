@@ -12,12 +12,12 @@
   "//lintBacklog": "P1-3 (CI red as committed): --max-warnings set to 859 to freeze the pre-existing @typescript-eslint/no-explicit-any and react-hooks/exhaustive-deps warning backlog across ~60 components (backlog ticket: DEQUA-LINT-760). Any NEW warning fails CI. All 138 errors are resolved.",
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
-    "i18next": "^23.11.0",
+    "i18next": "^27.2.16",
     "lucide-react": "^0.378.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-grid-layout": "^1.4.4",
-    "react-i18next": "^14.1.0",
+    "react-i18next": "^18.0.4",
     "react-window": "^2.3.0"
   },
   "devDependencies": {
