@@ -41,6 +41,25 @@ PG_DB = os.environ.get("POSTGRES_DB", "etl_saas_db")
 DSN = f"postgresql://{PG_USER}:{PG_PASSWORD}@{PG_HOST}:{PG_PORT}/{PG_DB}"
 SQLA_URL = f"postgresql+psycopg2://{PG_USER}:{PG_PASSWORD}@{PG_HOST}:{PG_PORT}/{PG_DB}"
 
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
+
+# Probe PostgreSQL BEFORE mutating global env/settings/session engine
+pg_engine = create_engine(
+    SQLA_URL,
+    pool_size=20,
+    max_overflow=40,
+    pool_recycle=3600,
+    pool_pre_ping=True
+)
+try:
+    with pg_engine.connect() as _probe_conn:
+        _probe_conn.execute(text("SELECT 1"))
+except Exception as _pg_exc:
+    pg_engine.dispose()
+    pytest.skip(f"Skipping live PostgreSQL matrix test: {_pg_exc}", allow_module_level=True)
+
 # Set DATABASE_URL and SECRET_KEY before importing app modules
 os.environ["DATABASE_URL"] = SQLA_URL
 os.environ["SECRET_KEY"] = "dev-secret-key-change-in-prod-abc123xyz"
@@ -52,26 +71,12 @@ settings.DATABASE_URL = SQLA_URL
 settings.SECRET_KEY = "dev-secret-key-change-in-prod-abc123xyz"
 
 import app.database.session
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
-# Bind engine and SessionLocal to live PostgreSQL container
-pg_engine = create_engine(
-    SQLA_URL,
-    pool_size=20,
-    max_overflow=40,
-    pool_recycle=3600,
-    pool_pre_ping=True
-)
 app.database.session.engine = pg_engine
 app.database.session.SessionLocal.configure(bind=pg_engine)
 
 from app.database import models
 # Guarantee all tables (including reconciliation_strategies, strategy_events) exist on PostgreSQL
-try:
-    models.Base.metadata.create_all(bind=pg_engine)
-except Exception as _pg_exc:
-    pytest.skip(f"Skipping live PostgreSQL matrix test: {_pg_exc}", allow_module_level=True)
+models.Base.metadata.create_all(bind=pg_engine)
 
 from app.database.session import SessionLocal, engine
 from app.mcp.server import (
