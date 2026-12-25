@@ -1,0 +1,31 @@
+"area:backend":
+  - changed-files:
+      - any-glob-to-any-file: ["backend/**", "!backend/alembic/**", "!backend/app/mcp/**"]
+
+"area:migrations":
+  - changed-files:
+      - any-glob-to-any-file: ["backend/alembic/**"]
+
+"area:mcp":
+  - changed-files:
+      - any-glob-to-any-file: ["backend/app/mcp/**"]
+
+"area:frontend":
+  - changed-files:
+      - any-glob-to-any-file: ["frontend/**"]
+
+"area:sdk":
+  - changed-files:
+      - any-glob-to-any-file: ["dequa_sdk/**"]
+
+"area:k8s-infra":
+  - changed-files:
+      - any-glob-to-any-file: ["k8s/**", "docker-compose*.yml", "**/Dockerfile"]
+
+"area:ci":
+  - changed-files:
+      - any-glob-to-any-file: [".github/**"]
+
+"area:docs":
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "*.md"]

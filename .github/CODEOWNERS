@@ -1,0 +1,15 @@
+# Default owner for all changes (update with team handles as maintainers join)
+*                           @MohanRajV97
+
+# Core areas
+/backend/                   @MohanRajV97
+/backend/alembic/           @MohanRajV97
+/backend/app/mcp/           @MohanRajV97
+/frontend/                  @MohanRajV97
+/dequa_sdk/                 @MohanRajV97
+
+# Infrastructure & release governance
+/k8s/                       @MohanRajV97
+/docker-compose.yml         @MohanRajV97
+/backend/Dockerfile         @MohanRajV97
+/.github/                   @MohanRajV97
