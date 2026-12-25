@@ -13,8 +13,8 @@ class LineageClient:
 
     def get(self, table_name: str, depth: int = 3) -> Dict[str, Any]:
         """Retrieves upstream and downstream lineage graph for a dataset."""
-        res = self._client._request("GET", "column-lineage", params={"table_name": table_name, "depth": depth})
-        if self._client.offline_mode or res.get("offline_fallback"):
+        res = self._client._request("GET", "column-lineage/graph", params={"table_name": table_name, "depth": depth})
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "table_name": table_name,
                 "depth": depth,
@@ -27,12 +27,12 @@ class LineageClient:
 
     def analyze_blast_radius(self, table_name: str, column_name: Optional[str] = None) -> Dict[str, Any]:
         """Simulates downstream blast radius and impact of modifying a table or column schema."""
-        params: Dict[str, Any] = {"table_name": table_name}
+        payload: Dict[str, Any] = {"table_name": table_name}
         if column_name:
-            params["column_name"] = column_name
+            payload["column_name"] = column_name
 
-        res = self._client._request("GET", "column-lineage/blast-radius", params=params)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        res = self._client._request("POST", "column-lineage/simulate-blast-radius", json=payload)
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "table_name": table_name,
                 "column_name": column_name,

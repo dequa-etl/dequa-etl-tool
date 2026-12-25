@@ -71,9 +71,6 @@ RUN pip install --upgrade pip && \
 # Copy backend application source code
 COPY ./backend/app /app/app
 
-# Copy backend scripts (for demo seeder and maintenance)
-COPY ./backend/scripts /app/scripts
-
 # Copy Alembic migrations and config
 COPY ./backend/alembic /app/alembic
 COPY ./backend/alembic.ini /app/alembic.ini
@@ -88,7 +85,7 @@ RUN mkdir -p /app/test_files && \
     addgroup --system dequa && \
     adduser --system --ingroup dequa --no-create-home dequa && \
     chown -R dequa:dequa /app && \
-    chmod 777 /app/test_files
+    chmod 770 /app/test_files
 
 # Entrypoint fixes bind-mount permissions, then runs as the dequa user
 COPY ./backend/docker-entrypoint.sh /app/docker-entrypoint.sh

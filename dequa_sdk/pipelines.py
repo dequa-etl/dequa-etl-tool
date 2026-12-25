@@ -37,7 +37,7 @@ class PipelinesClient:
             "is_scheduled": bool(schedule_interval)
         }
         res = self._client._request("POST", "pipelines", json=payload)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "id": 1,
                 "name": name,
@@ -66,14 +66,14 @@ class PipelinesClient:
             payload["is_scheduled"] = bool(schedule_interval)
 
         res = self._client._request("PUT", f"pipelines/{pipeline_id}", json=payload)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {"id": int(pipeline_id), "status": "UPDATED", "updates": payload}
         return res
 
     def run(self, pipeline_id: Union[int, str]) -> Dict[str, Any]:
         """Triggers execution of a validation pipeline."""
         res = self._client._request("POST", f"pipelines/{pipeline_id}/run")
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "job_id": 999,
                 "pipeline_id": int(pipeline_id),
@@ -85,7 +85,7 @@ class PipelinesClient:
     def get_runs(self, pipeline_id: Union[int, str], limit: int = 10) -> List[Dict[str, Any]]:
         """Retrieves past execution runs for a pipeline."""
         res = self._client._request("GET", f"pipelines/{pipeline_id}/runs", params={"limit": limit})
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return [
                 {
                     "job_id": 999,
@@ -106,16 +106,16 @@ class PipelinesClient:
         target_table: Optional[str] = None
     ) -> Dict[str, Any]:
         """Fetches data discrepancy diff metrics."""
-        params: Dict[str, Any] = {}
+        payload: Dict[str, Any] = {}
         if pipeline_id:
-            params["pipeline_id"] = pipeline_id
+            payload["pipeline_id"] = pipeline_id
         if source_table:
-            params["source_table"] = source_table
+            payload["source_table"] = source_table
         if target_table:
-            params["target_table"] = target_table
+            payload["target_table"] = target_table
 
-        res = self._client._request("GET", "data-diff", params=params)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        res = self._client._request("POST", "data-diff/compare-tables", json=payload)
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "source_table": source_table or "source",
                 "target_table": target_table or "target",

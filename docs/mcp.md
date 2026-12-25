@@ -27,7 +27,8 @@ Add to your `claude_desktop_config.json`:
   "mcpServers": {
     "dequa-etl": {
       "command": "python",
-      "args": ["-m", "backend.app.mcp_server"],
+      "args": ["-m", "app.mcp.cli"],
+      "cwd": "/path/to/Dequa-ETL-Tool/backend",
       "env": {
         "DATABASE_URL": "postgresql+psycopg2://postgres_user:postgres_pass@localhost:5433/etl_saas_db",
         "API_V1_STR": "/api/v1"
@@ -46,7 +47,8 @@ Add to `.cursor/mcp.json`:
   "mcpServers": {
     "dequa-etl": {
       "command": "python",
-      "args": ["-m", "backend.app.mcp_server"],
+      "args": ["-m", "app.mcp.cli"],
+      "cwd": "/path/to/Dequa-ETL-Tool/backend",
       "env": {
         "DATABASE_URL": "postgresql+psycopg2://postgres_user:postgres_pass@localhost:5433/etl_saas_db"
       }

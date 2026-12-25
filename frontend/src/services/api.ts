@@ -22,9 +22,10 @@ function getAuthHeaders(headers: Record<string, string> = {}) {
 }
 
 function handleAuthError(res: Response) {
-  if (res.status === 401 || res.status === 403) {
+  if (res.status === 401) {
     localStorage.removeItem("dequa_token");
     localStorage.removeItem("dequa_user");
+    window.dispatchEvent(new CustomEvent("dequa:auth-expired"));
   }
 }
 

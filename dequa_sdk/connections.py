@@ -26,7 +26,7 @@ class ConnectionsClient:
             "environment_id": environment_id
         }
         res = self._client._request("POST", "connections", json=payload)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "id": 1,
                 "name": name,
@@ -39,7 +39,7 @@ class ConnectionsClient:
     def list(self, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
         """Lists active data connections."""
         res = self._client._request("GET", "connections", params={"limit": limit, "offset": offset})
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return [
                 {"id": 1, "name": "Postgres Analytics", "db_type": "postgres", "environment_id": 1},
                 {"id": 2, "name": "Snowflake DW", "db_type": "snowflake", "environment_id": 1}
@@ -51,6 +51,6 @@ class ConnectionsClient:
     def test(self, connection_id: Union[int, str]) -> Dict[str, Any]:
         """Tests connectivity to a registered data source."""
         res = self._client._request("POST", f"connections/{connection_id}/test")
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {"connection_id": int(connection_id), "status": "SUCCESS", "message": "Connection verified"}
         return res

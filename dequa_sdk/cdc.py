@@ -36,7 +36,7 @@ class CdcClient:
     def list(self, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
         """Lists active CDC streaming connectors."""
         res = self._c._request("GET", "cdc", params={"limit": limit, "offset": offset})
-        if self._c.offline_mode or res.get("offline_fallback"):
+        if self._c.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return [
                 {"id": 1, "name": "Postgres Sales Stream", "connector_type": "postgres", "status": "RUNNING"},
                 {"id": 2, "name": "MySQL Users Stream", "connector_type": "mysql", "status": "RUNNING"}

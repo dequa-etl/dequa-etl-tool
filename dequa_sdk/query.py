@@ -24,12 +24,13 @@ class QueryClient:
         Returns a Pandas DataFrame when as_dataframe=True, else result dict.
         """
         payload = {
+            "engine": "direct",
             "connection_id": int(connection_id),
-            "query": query,
+            "sql": query,
             "limit": limit
         }
         res = self._client._request("POST", "query/execute", json=payload)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             # Provide mock tabular result for offline or fallback mode
             mock_data = [
                 {"id": 1, "status": "COMPLETED", "amount": 150.0},

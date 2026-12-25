@@ -97,6 +97,15 @@ export const UserManagement: React.FC = () => {
 
   const [activeSessions, setActiveSessions] = useState<any[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionPage, setSessionPage] = useState(1);
+  const [sessionPageSize, setSessionPageSize] = useState(10);
+
+  const sessionTotalPages = Math.max(1, Math.ceil(activeSessions.length / sessionPageSize));
+  const safeSessionPage = Math.min(sessionPage, sessionTotalPages);
+  const paginatedSessions = activeSessions.slice(
+    (safeSessionPage - 1) * sessionPageSize,
+    safeSessionPage * sessionPageSize
+  );
 
   useEffect(() => {
     if (success) {
@@ -1184,14 +1193,14 @@ export const UserManagement: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {activeSessions.map(session => (
+                {paginatedSessions.map(session => (
                   <tr key={session.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 transition-colors">
-                    <td className="px-4 py-3.5 text-slate-700">
+                    <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300">
                       <div className="flex items-center gap-3">
                         <div className="relative">
                           <div className={`h-8 w-8 rounded-lg flex items-center justify-center border ${session.isCurrent
-                            ? 'bg-blue-50 border-blue-200 text-blue-600'
-                            : 'bg-slate-50 border-slate-200 text-slate-400'
+                            ? 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-400'
+                            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400'
                             }`}>
                             <Monitor size={14} />
                           </div>
@@ -1210,14 +1219,14 @@ export const UserManagement: React.FC = () => {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-slate-700">
-                      <span className="text-sm font-medium text-slate-700">{session.email}</span>
+                    <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300">
+                      <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{session.email}</span>
                     </td>
-                    <td className="px-4 py-3.5 text-slate-700">
-                      <span className="text-sm font-mono text-blue-600">{session.ip}</span>
+                    <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300">
+                      <span className="text-sm font-mono text-blue-600 dark:text-blue-400">{session.ip}</span>
                     </td>
-                    <td className="px-4 py-3.5 text-slate-700">
-                      <span className="text-sm text-slate-600 flex items-center gap-1.5">
+                    <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300">
+                      <span className="text-sm text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                         <Globe size={12} className="text-slate-400 shrink-0" />
                         {session.location}
                       </span>
@@ -1232,7 +1241,7 @@ export const UserManagement: React.FC = () => {
                           type="button"
                           onClick={() => handleRevokeSession(session.id, session.email)}
                           disabled={actionLoading === Number(session.id)}
-                          className="bg-red-500 dark:bg-red-700 hover:bg-red-600 dark:hover:bg-red-600 text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                          className="bg-red-500 dark:bg-red-700 hover:bg-red-600 dark:hover:bg-red-600 text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
                         >
                           {actionLoading === Number(session.id)
                             ? <Loader2 size={11} className="animate-spin" />
@@ -1246,6 +1255,76 @@ export const UserManagement: React.FC = () => {
               </tbody>
             </table>
           </div>
+
+          {/* Sessions Pagination */}
+          {activeSessions.length > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-b-2xl">
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
+                <span>Rows per page:</span>
+                <div className="relative">
+                  <select
+                    value={sessionPageSize}
+                    onChange={e => {
+                      setSessionPageSize(Number(e.target.value));
+                      setSessionPage(1);
+                    }}
+                    className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-300"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                  <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                </div>
+                <span className="mx-2 text-slate-200 dark:text-slate-700">|</span>
+                <span>
+                  {(safeSessionPage - 1) * sessionPageSize + 1}–{Math.min(safeSessionPage * sessionPageSize, activeSessions.length)} of {activeSessions.length} sessions
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1 select-none">
+                <button
+                  type="button"
+                  onClick={() => setSessionPage(p => Math.max(1, p - 1))}
+                  disabled={safeSessionPage === 1}
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8 bg-white dark:bg-slate-900"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                {(() => {
+                  const maxVisible = 5;
+                  let start = Math.max(1, safeSessionPage - Math.floor(maxVisible / 2));
+                  let end = Math.min(sessionTotalPages, start + maxVisible - 1);
+                  start = Math.max(1, end - maxVisible + 1);
+                  const pages: number[] = [];
+                  for (let p = start; p <= end; p++) pages.push(p);
+                  return pages.map(p => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setSessionPage(p)}
+                      className={`h-8 w-8 rounded-full text-xs font-semibold transition-colors border flex items-center justify-center ${
+                        safeSessionPage === p
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 bg-white dark:bg-slate-900'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ));
+                })()}
+                <button
+                  type="button"
+                  onClick={() => setSessionPage(p => Math.min(sessionTotalPages, p + 1))}
+                  disabled={safeSessionPage === sessionTotalPages}
+                  className="p-1.5 rounded-full border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8 bg-white dark:bg-slate-900"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

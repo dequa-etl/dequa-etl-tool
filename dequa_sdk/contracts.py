@@ -37,7 +37,7 @@ class ContractsClient:
             "status": "ACTIVE"
         }
         res = self._client._request("POST", "data-contracts", json=payload)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "id": 1,
                 "name": name,
@@ -50,7 +50,7 @@ class ContractsClient:
     def validate_yaml(self, yaml_content: str) -> Dict[str, Any]:
         """Validates contract YAML specification syntax and schema rules."""
         res = self._client._request("POST", "data-contracts/validate-yaml", json={"yaml_content": yaml_content})
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             is_valid = "dataset:" in yaml_content or "version:" in yaml_content or len(yaml_content) > 0
             return {
                 "valid": is_valid,
@@ -69,17 +69,18 @@ class ContractsClient:
     ) -> Dict[str, Any]:
         """Registers a schema into Schema Registry."""
         defn = schema_definition or {"type": "record", "name": subject, "fields": []}
-        schema_hash = hashlib.sha256(json.dumps(defn, sort_keys=True).encode()).hexdigest()
+        defn_str = json.dumps(defn, sort_keys=True) if isinstance(defn, dict) else str(defn)
+        schema_hash = hashlib.sha256(defn_str.encode()).hexdigest()
         payload = {
             "subject": subject,
             "schema_type": schema_type,
-            "schema_definition": defn,
+            "schema_definition": defn_str,
             "schema_hash": schema_hash,
             "compatibility_level": compatibility_level,
             "version": version
         }
-        res = self._client._request("POST", "schema-registry/schemas", json=payload)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        res = self._client._request("POST", "schema-registry/register", json=payload)
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "id": 1,
                 "subject": subject,

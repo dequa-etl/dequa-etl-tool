@@ -118,14 +118,14 @@ export const PersonaSwitcher: React.FC<PersonaSwitcherProps> = ({
       <button
         type="button"
         onClick={() => setIsOpen(p => !p)}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all shadow-sm"
+        className="h-8 flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-all shadow-sm whitespace-nowrap shrink-0"
         title="Switch persona view & default landing route"
       >
-        <span className="p-1 rounded bg-white dark:bg-slate-900 shadow-xs">
+        <span className="p-0.5 rounded bg-white dark:bg-slate-900 shadow-xs shrink-0">
           <Icon className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
         </span>
         <span className="hidden md:inline font-medium">{activePersona.label}</span>
-        <ChevronDown className="w-3 h-3 text-slate-400" />
+        <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
       </button>
 
       {isOpen && (

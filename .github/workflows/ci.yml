@@ -81,9 +81,13 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Build Tools
+      - name: Install Build & Test Tools
         run: |
-          python -m pip install --upgrade pip build wheel
+          python -m pip install --upgrade pip build wheel pytest pandas requests
+
+      - name: Run SDK Tests
+        run: |
+          python -m pytest dequa_sdk/tests --tb=short
 
       - name: Build Python SDK Wheel
         run: |

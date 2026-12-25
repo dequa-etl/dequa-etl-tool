@@ -361,7 +361,16 @@ def get_metrics():
         f"dequa_active_threads_count {threads}",
     ]
     
-    return Response(content="\n".join(metrics_lines) + "\n", media_type="text/plain; version=0.0.4")
+    try:
+        from app.mcp.telemetry import generate_prometheus_metrics
+        mcp_metrics = generate_prometheus_metrics()
+    except Exception:
+        mcp_metrics = ""
+
+    body = "\n".join(metrics_lines) + "\n"
+    if mcp_metrics:
+        body += mcp_metrics.rstrip("\n") + "\n"
+    return Response(content=body, media_type="text/plain; version=0.0.4; charset=utf-8")
 
 # ---------------------------------------------------------------------------
 # Public Health Checks (I12 External Uptime Monitoring)
@@ -380,13 +389,17 @@ def healthz():
 @app.get("/readyz", summary="Unauthenticated database readiness check")
 def readyz(db: Session = Depends(get_db)):
     """
-    Returns 200 OK if the database is reachable. Used for readiness probes.
+    Returns 200 OK if the database is reachable, or 503 Service Unavailable if not.
     """
     try:
         db.execute(text("SELECT 1"))
         return {"status": "ready", "database": "connected"}
     except Exception as e:
-        return {"status": "not ready", "database": "unreachable", "error": str(e)}
+        from fastapi.responses import JSONResponse
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not ready", "database": "unreachable", "error": str(e)}
+        )
     finally:
         db.close()
 
@@ -479,17 +492,6 @@ def on_shutdown():
 @app.get("/health", tags=["System"])
 def health_check():
     return {"status": "ok", "message": "ETL AI Agent SaaS API is up and running!"}
-
-
-@app.get("/metrics", tags=["System"])
-def prometheus_metrics():
-    """Prometheus exposition format scrape endpoint for Prometheus & OpenTelemetry."""
-    from fastapi import Response
-    from app.mcp.telemetry import generate_prometheus_metrics
-    return Response(
-        content=generate_prometheus_metrics(),
-        media_type="text/plain; version=0.0.4; charset=utf-8"
-    )
 
 
 from app.api import deps as _deps

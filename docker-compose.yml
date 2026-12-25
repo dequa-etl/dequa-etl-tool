@@ -12,6 +12,8 @@ volumes:
     driver: local
   kafka_data:
     driver: local
+  zookeeper_data:
+    driver: local
   kafka_connect_data:
     driver: local
 
@@ -25,7 +27,7 @@ services:
     networks:
       - dequa-net
     ports:
-      - "5433:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -37,7 +39,7 @@ services:
       # Directory mount avoids Windows Docker Desktop single-file bind-mount failures
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d etl_saas_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-etl_saas_db}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -124,7 +126,7 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       # CDC stack (kafka/zookeeper/schema-registry/kafka-connect) is no longer a
       # startup gate — it sits behind the "cdc" profile. Start it later with:
       #   docker compose --profile cdc up -d
@@ -193,7 +195,7 @@ services:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
     volumes:
-      - kafka_data:/var/lib/zookeeper/data
+      - zookeeper_data:/var/lib/zookeeper/data
     healthcheck:
       test: ["CMD-SHELL", "nc -z localhost 2181 || exit 1"]
       interval: 10s

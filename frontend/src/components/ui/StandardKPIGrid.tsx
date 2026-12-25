@@ -20,7 +20,7 @@ export const StandardKPIGrid: React.FC<StandardKPIGridProps> = ({
   }[columns];
 
   return (
-    <div className={`grid ${colClasses} gap-5 sm:gap-6 lg:gap-6 ${className}`}>
+    <div className={`grid ${colClasses} gap-3.5 sm:gap-4 ${className}`}>
       {children}
     </div>
   );

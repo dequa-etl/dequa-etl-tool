@@ -44,7 +44,7 @@ class ReverseEtlClient:
     def list(self, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
         """Lists configured Reverse ETL sync models."""
         res = self._c._request("GET", "reverse-etl", params={"limit": limit, "offset": offset})
-        if self._c.offline_mode or res.get("offline_fallback"):
+        if self._c.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return [
                 {"id": 1, "name": "HubSpot Customer Sync", "destination_type": "hubspot", "status": "ACTIVE"},
                 {"id": 2, "name": "Salesforce Lead Sync", "destination_type": "salesforce", "status": "ACTIVE"}

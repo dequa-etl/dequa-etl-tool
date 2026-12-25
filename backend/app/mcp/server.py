@@ -395,9 +395,31 @@ def dequa_apply_healing_patch(
             if not incident:
                 return _error_envelope("INCIDENT_NOT_FOUND", f"Incident #{incident_id} not found.")
 
-            from app.services.self_healing_service import apply_patch
-            result = apply_patch(incident_id=incident_id, db=db)
-            return _success_envelope({"incident_id": incident_id, "result": result})
+            from app.services.self_healing_service import self_healing_service
+            table_name = getattr(incident, "table_name", None) or getattr(incident, "title", f"incident_{incident_id}")
+            patch = self_healing_service.generate_patch(
+                table_name=str(table_name),
+                violated_rules=[getattr(incident, "description", None) or "incident_remediation"]
+            )
+            patch_sql = (patch.get("patch_sql") or "").strip()
+            if not patch_sql or patch_sql.startswith("-- No automated patch"):
+                return _error_envelope(
+                    "NO_AUTOMATED_PATCH",
+                    patch.get("explanation") or "No automated SQL patch available for this incident.",
+                    "Review the incident manually and provide an explicit remediation patch."
+                )
+            result = self_healing_service.execute_remediation(
+                table_name=str(table_name),
+                patch_sql=patch_sql,
+                approved_by=user_id
+            )
+            if result.get("status") == "FAILED":
+                return _error_envelope(
+                    "PATCH_EXECUTION_FAILED",
+                    f"Remediation patch failed to execute for incident #{incident_id}.",
+                    "Verify the target table exists and the generated SQL patch is valid."
+                )
+            return _success_envelope({"incident_id": incident_id, "patch": patch, "result": result})
         finally:
             db.close()
     except Exception as e:

@@ -158,7 +158,7 @@ export const StandardMetricsCard: React.FC<StandardMetricsCardProps> = ({
     }
     if (typeof targetIcon === 'function' || (typeof targetIcon === 'object' && targetIcon !== null)) {
       const IconComponent = targetIcon as React.ElementType;
-      return <IconComponent size={18} className="w-[18px] h-[18px] shrink-0" />;
+      return <IconComponent size={16} className="w-4 h-4 shrink-0" />;
     }
     return null;
   }, [targetIcon]);
@@ -168,20 +168,20 @@ export const StandardMetricsCard: React.FC<StandardMetricsCardProps> = ({
       onClick={onClick}
       role={isClickable ? 'button' : undefined}
       tabIndex={isClickable ? 0 : undefined}
-      className={`card relative overflow-hidden rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 pt-5 px-5 sm:pt-6 sm:px-6 pb-0 transition-all duration-200 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 flex flex-col justify-between min-h-[175px] group ${
+      className={`card relative overflow-hidden rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 pt-3.5 px-4 pb-0 transition-all duration-200 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 flex flex-col justify-between min-h-[126px] group ${
         isClickable ? 'cursor-pointer' : ''
       } ${className}`}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2.5">
         <div className="flex-1 min-w-0">
-          <span className="text-xs font-bold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400 truncate block">
+          <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-slate-500 dark:text-slate-400 truncate block">
             {label}
           </span>
-          <div className="text-2xl sm:text-3xl font-black tracking-tight tabular-nums text-slate-900 dark:text-white leading-none mt-2">
+          <div className="text-xl sm:text-2xl font-black tracking-tight tabular-nums text-slate-900 dark:text-white leading-none mt-1.5">
             {value}
           </div>
           {trend && (
-            <div className={`inline-flex items-center gap-1.5 mt-2.5 px-2.5 py-1 rounded-full text-xs font-bold border shadow-xs shrink-0 ${
+            <div className={`inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border shadow-xs shrink-0 ${
               trend.isPositive !== undefined
                 ? (trend.isPositive
                     ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60'
@@ -192,36 +192,36 @@ export const StandardMetricsCard: React.FC<StandardMetricsCardProps> = ({
                     ? 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                     : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60')
             }`}>
-              {trend.direction === 'up' && <TrendingUp className="w-3.5 h-3.5" />}
-              {trend.direction === 'down' && <TrendingDown className="w-3.5 h-3.5" />}
-              {trend.direction === 'neutral' && <Minus className="w-3.5 h-3.5 text-slate-400" />}
+              {trend.direction === 'up' && <TrendingUp className="w-3 h-3" />}
+              {trend.direction === 'down' && <TrendingDown className="w-3 h-3" />}
+              {trend.direction === 'neutral' && <Minus className="w-3 h-3 text-slate-400" />}
               <span>{trend.value}</span>
               {trend.label && <span className="text-slate-400 font-normal ml-0.5">{trend.label}</span>}
             </div>
           )}
           {subtext && !trend && (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2.5 font-medium truncate leading-relaxed">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 font-medium truncate leading-snug">
               {subtext}
             </p>
           )}
         </div>
 
         {renderedIcon && (
-          <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border ${cfg.iconBg} ${cfg.glow}`}>
+          <div className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 border ${cfg.iconBg} ${cfg.glow}`}>
             {renderedIcon}
           </div>
         )}
       </div>
 
       {subtext && trend && (
-        <p className="text-xs text-slate-400 dark:text-slate-500 mt-2 font-medium truncate">
+        <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5 font-medium truncate">
           {subtext}
         </p>
       )}
 
       {/* Catmull-Rom Flowing Sparkline Wave */}
       {sparkPath && (
-        <div className="mt-3 -mx-5 sm:-mx-6 overflow-hidden" style={{ height: 44 }}>
+        <div className="mt-2 -mx-4 overflow-hidden" style={{ height: 28 }}>
           <svg viewBox={`0 0 ${sparkPath.W} ${sparkPath.H}`} preserveAspectRatio="none" style={{ width: '100%', height: '100%', display: 'block' }}>
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">

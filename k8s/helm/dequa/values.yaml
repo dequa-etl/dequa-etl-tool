@@ -8,7 +8,8 @@ image:
   tag: "latest"
 
 backend:
-  replicaCount: 2
+  # Keep replicaCount at 1 until task_queue / rate limiter state is moved to Redis
+  replicaCount: 1
   image:
     repository: dequa-backend
     tag: "latest"
@@ -23,7 +24,9 @@ backend:
       cpu: 100m
       memory: 256Mi
   env:
-    USE_CELERY: "true"
+    ENVIRONMENT: "production"
+    SEED_DEV_DATA: "false"
+    USE_CELERY: "false"
     REDIS_URL: "redis://dequa-redis-master:6379/0"
     DATABASE_URL: "postgresql://$(DB_USER):$(DB_PASSWORD)@dequa-postgres:5432/dequa"
 
@@ -47,12 +50,13 @@ redis:
   enabled: true
   architecture: standalone
   auth:
-    enabled: false
+    enabled: true
+    existingSecret: "dequa-redis-secret"
 
 postgresql:
   enabled: true
   auth:
-    postgresPassword: postgres
+    existingSecret: "dequa-postgres-secret"
     database: dequa
 
 ingress:

@@ -53,8 +53,12 @@ class Client:
     def _headers(self) -> Dict[str, str]:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
-            headers["X-API-Key"] = self.api_key
-            headers["Authorization"] = f"Bearer {self.api_key}"
+            # A JWT has three dot-separated segments; only send X-API-Key for actual API keys
+            if self.api_key.count(".") == 2:
+                headers["Authorization"] = f"Bearer {self.api_key}"
+            else:
+                headers["X-API-Key"] = self.api_key
+                headers["Authorization"] = f"Bearer {self.api_key}"
         headers["X-Tenant-ID"] = str(self.tenant_id)
         return headers
 
@@ -86,7 +90,17 @@ class Client:
                     "status_code": resp.status_code,
                     "error": resp.text
                 }
-            return resp.json() if resp.content else {"success": True}
+            if not resp.content:
+                return {"success": True}
+            try:
+                return resp.json()
+            except ValueError:
+                return {
+                    "success": False,
+                    "status_code": resp.status_code,
+                    "error": "Non-JSON response received from server",
+                    "raw_text": resp.text[:500]
+                }
         except Exception as e:
             return {
                 "success": False,

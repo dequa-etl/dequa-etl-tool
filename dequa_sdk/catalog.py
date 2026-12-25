@@ -13,8 +13,8 @@ class CatalogClient:
 
     def search(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:
         """Searches data catalog for tables, columns, and business descriptions."""
-        res = self._client._request("GET", "catalog/search", params={"query": query, "limit": limit})
-        if self._client.offline_mode or res.get("offline_fallback"):
+        res = self._client._request("GET", "catalog/glossary", params={"q": query, "limit": limit})
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return [
                 {
                     "table_name": "orders",
@@ -39,8 +39,8 @@ class CatalogClient:
         if connection_id:
             params["connection_id"] = connection_id
 
-        res = self._client._request("GET", "pii/scan", params=params)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        res = self._client._request("GET", "pii-governance/fleet-inventory", params=params)
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return [
                 {
                     "table_name": table_name or "customers",

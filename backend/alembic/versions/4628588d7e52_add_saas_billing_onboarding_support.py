@@ -24,10 +24,14 @@ def upgrade() -> None:
     op.add_column('tenants', sa.Column('stripe_price_id', sa.String(), nullable=True))
     op.add_column('tenants', sa.Column('stripe_status', sa.String(), nullable=True))
     op.add_column('tenants', sa.Column('trial_ends_at', sa.DateTime(), nullable=True))
-    op.alter_column('users', 'email_verified',
-               existing_type=sa.BOOLEAN(),
-               nullable=False,
-               existing_server_default=sa.text('true'))
+    bind = op.get_bind()
+    if bind.dialect.name != 'sqlite':
+        user_cols = {c['name'] for c in sa.inspect(bind).get_columns('users')}
+        if 'email_verified' in user_cols:
+            op.alter_column('users', 'email_verified',
+                       existing_type=sa.BOOLEAN(),
+                       nullable=False,
+                       existing_server_default=sa.text('true'))
 
 
 def downgrade() -> None:

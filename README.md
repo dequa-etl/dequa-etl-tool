@@ -38,13 +38,16 @@
 git clone https://github.com/dequa-etl/dequa-etl-tool.git
 cd dequa-etl-tool
 
-# 2. Launch all services
+# 2. Configure environment variables (update secrets before production use)
+cp .env.example .env
+
+# 3. Launch all services
 docker compose up -d
 ```
 
 Open your browser:
 - 🌐 **Web App (React Dashboard)**: [http://localhost:3000](http://localhost:3000)
-- ⚙️ **FastAPI Interactive API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- ⚙️ **FastAPI Interactive API Docs**: [http://localhost:3000/docs](http://localhost:3000/docs)
 
 ---
 
@@ -495,7 +498,7 @@ stateDiagram-v2
        "dequa-etl": {
          "command": "python",
          "args": ["-m", "app.mcp.cli"],
-         "cwd": "C:\\Users\\velmo\\Application\\Dequa-ETL-Tool\\backend",
+         "cwd": "/path/to/Dequa-ETL-Tool/backend",
          "env": {
            "DATABASE_URL": "postgresql+psycopg2://postgres_user:postgres_pass@localhost:5433/etl_saas_db"
          }
@@ -630,12 +633,14 @@ http://localhost:8000/force-seed
 
 ## Default Credentials
 
+*(When `SEED_DEV_DATA=true` is enabled in `.env` for local development)*
+
 | Role | Email | Password |
 |---|---|---|
-| Super Admin | `super@dequa.com` | `password` |
-| Tenant Admin | `admin@dequa.com` | `password` |
-| Data Engineer | `engineer@dequa.com` | `password` |
-| Viewer (read-only) | `viewer@dequa.com` | `password` |
+| Super Admin | `super@dequa.com` | `Admin123!` |
+| Tenant Admin | `admin@dequa.com` | `Admin123!` |
+| Data Engineer | `engineer@dequa.com` | `Admin123!` |
+| Viewer (read-only) | `viewer@dequa.com` | `Admin123!` |
 
 ---
 

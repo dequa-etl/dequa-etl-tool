@@ -27,7 +27,7 @@ class IncidentsClient:
             "status": "OPEN"
         }
         res = self._client._request("POST", "incidents", json=payload)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "id": 1,
                 "pipeline_id": int(pipeline_id),
@@ -40,7 +40,7 @@ class IncidentsClient:
     def list(self, status: str = "OPEN", limit: int = 20) -> List[Dict[str, Any]]:
         """Lists active or historical incidents."""
         res = self._client._request("GET", "incidents", params={"status": status, "limit": limit})
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return [
                 {
                     "id": 1,
@@ -58,7 +58,7 @@ class IncidentsClient:
         """Marks an incident as resolved."""
         payload = {"status": "RESOLVED", "notes": resolution_notes}
         res = self._client._request("PATCH", f"incidents/{incident_id}/status", json=payload)
-        if self._client.offline_mode or res.get("offline_fallback"):
+        if self._client.offline_mode or (isinstance(res, dict) and res.get("offline_fallback")):
             return {
                 "id": int(incident_id),
                 "status": "RESOLVED",

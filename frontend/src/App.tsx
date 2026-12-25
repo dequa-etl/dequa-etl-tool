@@ -6,7 +6,6 @@ import {
   ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info,
   Bell, Boxes, Sparkles, Compass, Calculator, Brain
 } from 'lucide-react';
-import { CommercialLandingPage } from './components/CommercialLandingPage';
 import { GuidedDemoTour } from './components/GuidedDemoTour';
 import { Login } from './components/Login';
 import { FirstBootWizard } from './components/FirstBootWizard';
@@ -451,9 +450,7 @@ const App: React.FC = () => {
   const [showNotificationMenu, setShowNotificationMenu] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
-  // Commercial Landing & Guided Tour States (DEQ-504)
-  const [showLandingPage, setShowLandingPage] = useState<boolean>(() => !localStorage.getItem('dequa_user') || window.location.hash.includes('landing'));
-  const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
+  // Guided Tour State
   const [guidedTourOpen, setGuidedTourOpen] = useState<boolean>(false);
 
   const handleLaunchDemo = useCallback(async () => {
@@ -488,8 +485,6 @@ const App: React.FC = () => {
         localStorage.setItem('dequa_token', token);
       }
       setCurrentUser(demoUser);
-      setShowLandingPage(false);
-      setShowLoginModal(false);
       setGuidedTourOpen(true);
       setActiveTab('dashboard');
       toast.success("Enterprise Demo Loaded! Starting Guided Tour ⚡");
@@ -799,6 +794,18 @@ const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Support ?demo=1 launch link from the separate Business Website
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('demo') === '1') {
+      params.delete('demo');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+      handleLaunchDemo();
+    }
+  }, [handleLaunchDemo]);
+
   // First-boot setup check — runs once before auth
   useEffect(() => {
     const base = `${apiOrigin}/api/v1`;
@@ -1040,40 +1047,19 @@ const App: React.FC = () => {
   );
   if (needsSetup) return <FirstBootWizard onComplete={() => window.location.reload()} />;
 
-  // Commercial Landing or Login screen for unauthenticated visitors (DEQ-504)
+  // Login screen for unauthenticated visitors — direct entry to the application
   if (!currentUser) {
-    if (showLoginModal) {
-      return (
-        <Login
-          verificationMessage={verificationMessage}
-          verificationError={verificationError}
-          onLoginSuccess={(user) => {
-            setCurrentUser(user);
-            setShowLandingPage(false);
-            if (!localStorage.getItem('dequa_onboarded')) {
-              localStorage.setItem('dequa_onboarded', 'true');
-              setTimeout(() => setShowOnboarding(true), 600);
-            }
-          }}
-        />
-      );
-    }
     return (
-      <CommercialLandingPage
-        onEnterApp={() => setShowLoginModal(true)}
-        onLaunchDemo={handleLaunchDemo}
-        isLoggedIn={false}
-      />
-    );
-  }
-
-  // If logged in, but user explicitly toggled showLandingPage
-  if (showLandingPage) {
-    return (
-      <CommercialLandingPage
-        onEnterApp={() => setShowLandingPage(false)}
-        onLaunchDemo={handleLaunchDemo}
-        isLoggedIn={true}
+      <Login
+        verificationMessage={verificationMessage}
+        verificationError={verificationError}
+        onLoginSuccess={(user) => {
+          setCurrentUser(user);
+          if (!localStorage.getItem('dequa_onboarded')) {
+            localStorage.setItem('dequa_onboarded', 'true');
+            setTimeout(() => setShowOnboarding(true), 600);
+          }
+        }}
       />
     );
   }
@@ -1194,19 +1180,19 @@ const App: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
 
         {/* ── Top Navbar ── */}
-        <header className={`h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 flex items-center justify-between shrink-0 ${tourOpen ? 'z-10' : 'z-[60]'}`}>
-          <div className="flex items-center gap-3">
+        <header className={`h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-5 flex items-center justify-between gap-3 shrink-0 ${tourOpen ? 'z-10' : 'z-[60]'}`}>
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             {/* Mobile hamburger */}
             <button
               onClick={() => setSidebarOpen(true)}
               aria-label="Open sidebar"
-              className="md:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
+              className="md:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors shrink-0"
             >
               <Menu size={18} />
             </button>
 
             {/* Mobile header logo */}
-            <div className="md:hidden flex items-center gap-2">
+            <div className="md:hidden flex items-center gap-2 shrink-0">
               <DequaLogo size={28} theme={theme} />
               <span className="font-extrabold text-base text-slate-900 dark:text-slate-100">Dequa</span>
             </div>
@@ -1219,23 +1205,23 @@ const App: React.FC = () => {
                 localStorage.setItem('dequa_sidebar_collapsed', String(next));
               }}
               title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="hidden md:flex p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors mr-0.5"
+              className="hidden md:flex p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
             >
               {sidebarCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
             </button>
 
             {/* Environment badge + switcher */}
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 data-testid="environment-switcher"
                 aria-label={`Current environment: ${envCfg.label}. Click to switch environment.`}
                 title={`Switch environment (Current: ${envCfg.label})`}
                 onClick={() => { setShowEnvMenu(p => !p); setShowNotificationMenu(false); setShowHelpMenu(false); }}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold ${envCfg.badge} hover:opacity-80 transition-opacity`}
+                className={`h-8 flex items-center gap-2 px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${envCfg.badge} hover:opacity-80 transition-opacity`}
               >
-                <span className={`h-2 w-2 rounded-full ${envCfg.dot}`} />
+                <span className={`h-2 w-2 rounded-full shrink-0 ${envCfg.dot}`} />
                 {envCfg.label}
-                <ChevronDown size={12} />
+                <ChevronDown size={12} className="shrink-0" />
               </button>
               {showEnvMenu && (
                 <>
@@ -1266,32 +1252,32 @@ const App: React.FC = () => {
             </div>
 
             {/* Breadcrumb */}
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500 font-medium">
-              <span>Dequa</span>
-              <ChevronRight size={12} />
-              <span className="text-slate-700 dark:text-slate-300 font-semibold">{page.title}</span>
+            <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500 font-medium min-w-0">
+              <span className="shrink-0">Dequa</span>
+              <ChevronRight size={12} className="shrink-0" />
+              <span className="text-slate-700 dark:text-slate-300 font-semibold truncate">{page.title}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Guided Enterprise Walkthrough */}
             <button
               onClick={() => setGuidedTourOpen(true)}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium shadow-sm transition-all"
+              className="hidden sm:flex h-8 items-center gap-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium shadow-sm transition-all whitespace-nowrap shrink-0"
               title="Launch interactive enterprise walkthrough"
             >
-              <Compass size={13} className="text-blue-500" />
-              <span className="hidden md:inline">Guided Tour</span>
+              <Compass size={13} className="text-blue-500 shrink-0" />
+              <span className="hidden xl:inline">Guided Tour</span>
             </button>
 
             {/* Quick Demo Dataset Seeder */}
             <button
               onClick={handleSeedDemo}
               disabled={seedingDemo}
-              className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all disabled:opacity-50"
+              className="hidden lg:flex h-8 items-center gap-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all disabled:opacity-50 whitespace-nowrap shrink-0"
               title="Load complete enterprise demo dataset"
             >
-              <Sparkles size={13} className={seedingDemo ? "animate-spin" : ""} />
+              <Sparkles size={13} className={`shrink-0 ${seedingDemo ? "animate-spin" : ""}`} />
               <span>{seedingDemo ? "Loading Demo…" : "Load Demo Data"}</span>
             </button>
 
@@ -1299,11 +1285,11 @@ const App: React.FC = () => {
             <button
               onClick={() => setSearchOpen(true)}
               aria-label="Open global search (Ctrl+K)"
-              className="flex items-center gap-2 p-2 sm:px-3 sm:py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs font-medium transition-colors border border-slate-200 dark:border-slate-700"
+              className="h-8 flex items-center gap-2 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs font-medium transition-colors border border-slate-200 dark:border-slate-700 whitespace-nowrap shrink-0"
             >
-              <Search size={14} />
+              <Search size={14} className="shrink-0" />
               <span className="hidden md:block">Search</span>
-              <kbd className="hidden md:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">ctrl+K</kbd>
+              <kbd className="hidden xl:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">ctrl+K</kbd>
             </button>
 
             {/* Notification Bell */}
@@ -1486,7 +1472,11 @@ const App: React.FC = () => {
                         </div>
                       </button>
                       <button
-                        onClick={() => { setShowLandingPage(true); setShowHelpMenu(false); }}
+                        onClick={() => {
+                          const websiteUrl = (import.meta as any).env?.VITE_WEBSITE_URL || 'http://localhost:5174';
+                          window.open(websiteUrl, '_blank', 'noopener,noreferrer');
+                          setShowHelpMenu(false);
+                        }}
                         className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
                       >
                         <Calculator size={15} className="text-blue-500 shrink-0" />
@@ -1548,15 +1538,15 @@ const App: React.FC = () => {
               onClick={() => setAiDrawerOpen(v => !v)}
               title={aiDrawerOpen ? "Close AI Copilot (Cmd+J / Ctrl+J)" : "Open AI Copilot (Cmd+J / Ctrl+J)"}
               aria-label="Toggle Dequa AI Copilot"
-              className={`p-2 sm:px-2.5 sm:py-1.5 rounded-lg transition-all flex items-center gap-1.5 border text-xs font-semibold ${
+              className={`h-8 px-2.5 rounded-lg transition-all flex items-center gap-1.5 border text-xs font-semibold whitespace-nowrap shrink-0 ${
                 aiDrawerOpen
                   ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800 shadow-sm'
                   : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
             >
-              <Sparkles size={14} className={aiDrawerOpen ? "animate-pulse text-indigo-600 dark:text-indigo-400" : "text-indigo-500"} />
+              <Sparkles size={14} className={`shrink-0 ${aiDrawerOpen ? "animate-pulse text-indigo-600 dark:text-indigo-400" : "text-indigo-500"}`} />
               <span className="hidden sm:inline">AI Copilot</span>
-              <kbd className="hidden lg:inline-block text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-slate-500 border border-slate-200 dark:border-slate-700">⌘J</kbd>
+              <kbd className="hidden xl:inline-block text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-slate-500 border border-slate-200 dark:border-slate-700">⌘J</kbd>
             </button>
 
             {/* Theme toggle */}

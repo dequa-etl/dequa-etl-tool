@@ -418,6 +418,39 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
     transitionDelay: `${delayMs}ms`,
   });
 
+  const rules = rulesData?.rules || [];
+  const flakyPipelines = rulesData?.flaky_pipelines || [];
+  const deadRuleCount = rules.filter((r: any) => r.is_dead).length;
+  const [rulePage, setRulePage] = useState(1);
+  const [rulePageSize, setRulePageSize] = useState(5);
+  const [ruleSortField, setRuleSortField] = useState<string>('fire_rate_percent');
+  const [ruleSortDir, setRuleSortDir] = useState<'asc' | 'desc'>('desc');
+
+  const handleRuleSort = (field: string) => {
+    if (ruleSortField === field) {
+      setRuleSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setRuleSortField(field);
+      setRuleSortDir('desc');
+    }
+    setRulePage(1);
+  };
+
+  const sortedRules = useMemo(() => {
+    return [...rules].sort((a: any, b: any) => {
+      const dir = ruleSortDir === 'asc' ? 1 : -1;
+      if (ruleSortField === 'pipeline_name') return (a.pipeline_name || '').localeCompare(b.pipeline_name || '') * dir;
+      if (ruleSortField === 'column') return (a.column || '').localeCompare(b.column || '') * dir;
+      if (ruleSortField === 'fire_rate_percent') return ((a.fire_rate_percent || 0) - (b.fire_rate_percent || 0)) * dir;
+      if (ruleSortField === 'classification') return (a.classification || '').localeCompare(b.classification || '') * dir;
+      return 0;
+    });
+  }, [rules, ruleSortField, ruleSortDir]);
+
+  const pagedRules = useMemo(() => {
+    return sortedRules.slice((rulePage - 1) * rulePageSize, rulePage * rulePageSize);
+  }, [sortedRules, rulePage, rulePageSize]);
+
   if (loading) {
     return (
       <div className="space-y-4">
@@ -472,40 +505,6 @@ export const MetricsObservability: React.FC<MetricsObservabilityProps> = () => {
   };
   const aiPerf = dashboardData?.ai_performance || {};
   const predictions = dashboardData?.predictions || {};
-
-  // …
-  const rules = rulesData?.rules || [];
-  const flakyPipelines = rulesData?.flaky_pipelines || [];
-  const deadRuleCount = rules.filter((r: any) => r.is_dead).length;
-  const [rulePage, setRulePage] = useState(1);
-  const [rulePageSize, setRulePageSize] = useState(5);
-  const [ruleSortField, setRuleSortField] = useState<string>('fire_rate_percent');
-  const [ruleSortDir, setRuleSortDir] = useState<'asc' | 'desc'>('desc');
-
-  const handleRuleSort = (field: string) => {
-    if (ruleSortField === field) {
-      setRuleSortDir(d => d === 'asc' ? 'desc' : 'asc');
-    } else {
-      setRuleSortField(field);
-      setRuleSortDir('desc');
-    }
-    setRulePage(1);
-  };
-
-  const sortedRules = useMemo(() => {
-    return [...rules].sort((a: any, b: any) => {
-      const dir = ruleSortDir === 'asc' ? 1 : -1;
-      if (ruleSortField === 'pipeline_name') return (a.pipeline_name || '').localeCompare(b.pipeline_name || '') * dir;
-      if (ruleSortField === 'column') return (a.column || '').localeCompare(b.column || '') * dir;
-      if (ruleSortField === 'fire_rate_percent') return ((a.fire_rate_percent || 0) - (b.fire_rate_percent || 0)) * dir;
-      if (ruleSortField === 'classification') return (a.classification || '').localeCompare(b.classification || '') * dir;
-      return 0;
-    });
-  }, [rules, ruleSortField, ruleSortDir]);
-
-  const pagedRules = useMemo(() => {
-    return sortedRules.slice((rulePage - 1) * rulePageSize, rulePage * rulePageSize);
-  }, [sortedRules, rulePage, rulePageSize]);
 
   const pct = dqs.composite ?? 0;
   const r = 38;
