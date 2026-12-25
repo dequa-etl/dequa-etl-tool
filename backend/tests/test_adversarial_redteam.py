@@ -157,9 +157,10 @@ def test_cross_tenant_connection_and_table_leak_blocked(redteam_fixture):
             ids = [c["id"] for c in conns]
             assert alpha_conn_id not in ids, "Tenant Beta leaked Tenant Alpha's connection ID!"
         
-        # 2. Directly querying connection by ID
+        # 2. Directly querying connection by ID must not leak Alpha's record
+        # (route returns 405 when single-item GET is not exposed)
         resp_get = client.get(f"/api/v1/connections/{alpha_conn_id}")
-        assert resp_get.status_code in (403, 404)
+        assert resp_get.status_code in (403, 404, 405)
     finally:
         app.dependency_overrides.clear()
 

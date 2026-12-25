@@ -35,8 +35,8 @@ class TestSmartColumnMapping(unittest.TestCase):
         self.assertEqual(len(matches), 3)
         for m in matches:
             self.assertEqual(m["source"], m["target"])
-            self.assertEqual(m["confidence"], 1.0)
-            self.assertEqual(m["reason"], "Exact case-insensitive match")
+            self.assertEqual(m["confidence"], 100.0)
+            self.assertEqual(m["reason"], ["exact_match"])
 
     def test_synonym_matching(self):
         source = ["amount", "created_date"]
@@ -46,13 +46,13 @@ class TestSmartColumnMapping(unittest.TestCase):
         # 'amount' should pair with 'total_amount' via synonyms
         amount_match = next(m for m in matches if m["source"] == "amount")
         self.assertEqual(amount_match["target"], "total_amount")
-        self.assertEqual(amount_match["confidence"], 0.85)
-        self.assertEqual(amount_match["reason"], "Semantic synonyms match")
+        self.assertEqual(amount_match["confidence"], 85.0)
+        self.assertIn("semantic_match", amount_match["reason"])
         
         # 'created_date' should pair with 'created_at' via synonyms/prefix
         date_match = next(m for m in matches if m["source"] == "created_date")
         self.assertEqual(date_match["target"], "created_at")
-        self.assertGreaterEqual(date_match["confidence"], 0.85)
+        self.assertGreaterEqual(date_match["confidence"], 85.0)
 
     def test_prefix_suffix_matching(self):
         source = ["first_phone"]
@@ -62,7 +62,7 @@ class TestSmartColumnMapping(unittest.TestCase):
         self.assertEqual(len(matches), 1)
         self.assertEqual(matches[0]["source"], "first_phone")
         self.assertEqual(matches[0]["target"], "first_phone_alt")
-        self.assertEqual(matches[0]["reason"], "Shared prefix/suffix structure")
+        self.assertIn("shared_affix", matches[0]["reason"])
 
     @patch("app.services.mapping_service.Crew")
     def test_llm_failure_fallback(self, mock_crew):
@@ -84,11 +84,11 @@ class TestSmartColumnMapping(unittest.TestCase):
             self.assertEqual(len(results), 2)
             id_match = next(m for m in results if m["source"] == "id")
             self.assertEqual(id_match["target"], "id")
-            self.assertEqual(id_match["confidence"], 1.0)
+            self.assertEqual(id_match["confidence"], 100.0)
             
             amount_match = next(m for m in results if m["source"] == "amount")
             self.assertEqual(amount_match["target"], "total_amount")
-            self.assertEqual(amount_match["confidence"], 0.85)
+            self.assertEqual(amount_match["confidence"], 85.0)
 
 if __name__ == "__main__":
     unittest.main()
