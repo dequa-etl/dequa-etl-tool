@@ -25,7 +25,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.10'
+          python-version: '3.12'
 
       - name: Install Linting dependencies
         run: |
@@ -52,13 +52,13 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.10'
+          python-version: '3.12'
 
       - name: Install dependencies
         run: |
           cd backend
-          python -m pip install --upgrade pip
           python -m venv venv
+          ./venv/bin/pip install --upgrade pip
           ./venv/bin/pip install -r requirements.txt
 
       - name: Run backend tests
