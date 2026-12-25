@@ -14,7 +14,7 @@ COPY ./frontend/ ./
 RUN npm run build
 
 # ── Stage 1: Python Builder ──────────────────────────────────────────────────
-FROM python:3.11-slim AS builder
+FROM python:3.12-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -34,7 +34,7 @@ RUN pip install --upgrade pip && \
     pip wheel --no-cache-dir --prefer-binary --wheel-dir=/wheels -r requirements.txt
 
 # ── Stage 2: Production Runtime ───────────────────────────────────────────────
-FROM python:3.11-slim AS production
+FROM python:3.12-slim AS production
 
 LABEL maintainer="Dequa ETL Team" \
       version="1.0.0" \

@@ -15,10 +15,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: "pip"
 
       - name: Install Dependencies
@@ -73,17 +73,21 @@ jobs:
           npx tsc --noEmit
 
   sdk-build:
-    name: Python SDK Build & Validation
+    name: Python SDK Build & Validation (${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install Build & Test Tools
         run: |
@@ -94,6 +98,7 @@ jobs:
           python -m pytest dequa_sdk/tests --tb=short
 
       - name: Build Python SDK Wheel
+        if: matrix.python-version == '3.12'
         run: |
           cd dequa_sdk
           python -m build
