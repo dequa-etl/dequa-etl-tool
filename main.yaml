@@ -11,7 +11,7 @@ connections:
       port: 5432
       database: "production"
       username: "dequa_reader"
-      password: "changeme"
+      password: "${POSTGRES_PASSWORD}"
 
   - name: "Analytics Snowflake"
     db_type: snowflake
@@ -21,7 +21,7 @@ connections:
       schema: "PUBLIC"
       warehouse: "COMPUTE_WH"
       username: "dequa_svc"
-      password: "changeme"
+      password: "${SNOWFLAKE_PASSWORD}"
 
 pipelines:
   - name: "Customer Sync Validation"

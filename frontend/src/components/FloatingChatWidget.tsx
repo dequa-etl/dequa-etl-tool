@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Bot, X, Send, Loader2, Zap, ChevronDown, Minimize2,
-  Maximize2, Cpu, Sparkles, RotateCcw, ExternalLink, MessageSquare
-} from 'lucide-react';
+  Maximize2, Cpu, RotateCcw, ExternalLink, Sparkles} from 'lucide-react';
 import { apiService } from '../services/api';
 
 interface Message {
@@ -83,7 +82,7 @@ const MarkdownText: React.FC<{ text: string }> = ({ text }) => {
           const codeContent = lines.slice(1, lines.length - 1).join('\n');
           return (
             <div key={index} className="my-2 rounded-lg overflow-hidden bg-slate-950 dark:bg-slate-900 border border-slate-800 dark:border-slate-700/60 font-mono text-[10px] text-slate-200">
-              <div className="flex justify-between items-center px-3 py-1 bg-slate-900 dark:bg-slate-955 text-slate-400 text-[8px] uppercase tracking-wider select-none border-b border-slate-800">
+              <div className="flex justify-between items-center px-3 py-1 bg-slate-900 dark:bg-slate-950 text-slate-400 text-[8px] uppercase tracking-wider select-none border-b border-slate-800">
                 <span>{language}</span>
               </div>
               <pre className="p-2.5 overflow-x-auto leading-relaxed">
@@ -144,8 +143,8 @@ const MarkdownText: React.FC<{ text: string }> = ({ text }) => {
           };
 
           const getStatusColor = (cell: string): string => {
-            if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-650 dark:text-red-400 font-semibold';
-            if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) return 'text-emerald-650 dark:text-emerald-400 font-semibold';
+            if (cell.includes('❌') || cell.toLowerCase().includes('fail') || cell.toLowerCase().includes('orphan')) return 'text-red-600 dark:text-red-400 font-semibold';
+            if (cell.includes('✅') || cell.toLowerCase().includes('pass') || cell.toLowerCase().includes('match')) return 'text-emerald-600 dark:text-emerald-400 font-semibold';
             if (cell.includes('⚠️') || cell.toLowerCase().includes('warn')) return 'text-amber-600 dark:text-amber-400 font-semibold';
             if (cell.includes('(Missing)')) return 'text-slate-400 dark:text-slate-500 italic';
             return '';
@@ -287,9 +286,13 @@ const MarkdownText: React.FC<{ text: string }> = ({ text }) => {
 export const FloatingChatWidget: React.FC<{ 
   onNavigateToStudio?: () => void;
   onHide?: () => void;
-}> = ({ onNavigateToStudio, onHide }) => {
+  onOpenDrawer?: () => void;
+}> = ({ onNavigateToStudio, onHide, onOpenDrawer }) => {
   const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => localStorage.getItem('dequa_floating_chat_expanded') === 'true');
+  useEffect(() => {
+    localStorage.setItem('dequa_floating_chat_expanded', String(expanded));
+  }, [expanded]);
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -488,8 +491,8 @@ export const FloatingChatWidget: React.FC<{
 
   return (
     <>
-      {/* Floating Chat Panel */}
-      {open && (
+      {/* Floating Chat Panel — hidden when unified with OmniPresentAIDrawer */}
+      {open && !onOpenDrawer && (
         <div
           ref={panelRef}
           className={`fixed bottom-24 right-6 z-[9997] ${panelWidth} ${panelHeight} flex flex-col rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl shadow-slate-900/20 dark:shadow-slate-900/60 overflow-hidden transition-all duration-200`}
@@ -592,7 +595,7 @@ export const FloatingChatWidget: React.FC<{
                 <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm border transition-all duration-200 ${
                   msg.role === 'user'
                     ? 'bg-gradient-to-br from-indigo-600 to-blue-600 text-white border-transparent rounded-tr-sm'
-                    : 'bg-slate-50/90 dark:bg-slate-800/90 text-slate-850 dark:text-slate-200 border-slate-150 dark:border-slate-750 rounded-tl-sm'
+                    : 'bg-slate-50/90 dark:bg-slate-800/90 text-slate-900 dark:text-slate-200 border-slate-200 dark:border-slate-700 rounded-tl-sm'
                 }`}>
                   <MarkdownText text={msg.text} />
                 </div>
@@ -633,9 +636,9 @@ export const FloatingChatWidget: React.FC<{
                 type="button"
                 onClick={() => { setOpen(false); onNavigateToStudio(); }}
                 className="flex items-center gap-1 text-[10px] text-indigo-500 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 transition-colors font-semibold"
-                title="Open full AI Studio"
+                title="Open full AI Prompt Lab"
               >
-                <ExternalLink size={10} /> Open AI Studio
+                <ExternalLink size={10} /> Open Prompt Lab
               </button>
             )}
           </div>
@@ -691,7 +694,7 @@ export const FloatingChatWidget: React.FC<{
               onHide();
             }}
             title="Hide chat widget button completely"
-            className={`flex items-center justify-center h-8 w-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-750 shadow-md hover:scale-110 active:scale-95 cursor-pointer transition-all duration-200 ${
+            className={`flex items-center justify-center h-8 w-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-md hover:scale-110 active:scale-95 cursor-pointer transition-all duration-200 ${
               isHovered 
                 ? 'opacity-100 translate-x-0 pointer-events-auto' 
                 : 'opacity-0 translate-x-2 pointer-events-none'
@@ -703,19 +706,25 @@ export const FloatingChatWidget: React.FC<{
 
         <button
           type="button"
-          onClick={() => setOpen(v => !v)}
-          title={open ? 'Close assistant' : 'Open Dequa AI Assistant'}
+          onClick={() => {
+            if (onOpenDrawer) {
+              onOpenDrawer();
+            } else {
+              setOpen(v => !v);
+            }
+          }}
+          title={onOpenDrawer ? 'Open Dequa AI Copilot (⌘J)' : (open ? 'Close assistant' : 'Open Dequa AI Assistant')}
           className={`flex items-center justify-center h-14 w-14 rounded-full shadow-xl transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${
-            open
+            open && !onOpenDrawer
               ? 'bg-slate-600 hover:bg-slate-700 shadow-slate-400/30'
               : 'shadow-indigo-500/40 hover:shadow-indigo-500/60 hover:shadow-2xl'
           }`}
-          style={open ? {} : { background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}
+          style={(open && !onOpenDrawer) ? {} : { background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}
         >
-          {open ? (
+          {(open && !onOpenDrawer) ? (
             <X size={20} className="text-white" />
           ) : (
-            <Bot size={22} className="text-white" />
+            <Sparkles size={22} className="text-white" />
           )}
 
           {/* Unread badge */}

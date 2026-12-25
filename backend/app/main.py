@@ -1,13 +1,3 @@
-# Workaround for passlib + bcrypt >= 4.1.0 compatibility issue
-try:
-    import bcrypt
-    if not hasattr(bcrypt, "__about__"):
-        class About:
-            __version__ = getattr(bcrypt, "__version__", "4.0.0")
-        bcrypt.__about__ = About()
-except ImportError:
-    pass
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
@@ -171,6 +161,10 @@ app = FastAPI(
     description="SaaS Backend for the ETL Validation AI Agent",
     version="1.0.0",
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    # Swagger/ReDoc live under /api/docs + /api/redoc so the frontend's
+    # full-page Documentation screen keeps ownership of the /docs route.
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
 )
 
 # ---------------------------------------------------------------------------
@@ -200,7 +194,7 @@ if settings.ALLOWED_ORIGINS:
 # ---------------------------------------------------------------------------
 app.add_middleware(RequestIDMiddleware)                                          # innermost
 app.add_middleware(IPAllowlistMiddleware)                                        # ↑
-app.add_middleware(RateLimitMiddleware, max_requests=200, window_seconds=60.0)  # ↑
+app.add_middleware(RateLimitMiddleware, max_requests=1000, window_seconds=60.0)  # ↑
 app.add_middleware(SecurityHeadersMiddleware, environment=settings.ENVIRONMENT) # ↑
 app.add_middleware(                                                              # outermost
     CORSMiddleware,
@@ -232,10 +226,26 @@ _LICENSE_EXEMPT_PREFIXES = (
     f"{settings.API_V1_STR}/license",
     f"{settings.API_V1_STR}/setup",
     f"{settings.API_V1_STR}/admin",
+    f"{settings.API_V1_STR}/ai",
 )
 
 
+_LICENSE_DISABLED_WARNED = False
+
+
 def _tenant_license_valid(tenant_id: int) -> bool:
+    global _LICENSE_DISABLED_WARNED
+    if settings.LICENSE_ENFORCEMENT_DISABLED:
+        if not _LICENSE_DISABLED_WARNED:
+            print(
+                "\n" + "!" * 72 + "\n"
+                "  WARNING: LICENSE_ENFORCEMENT_DISABLED=true — expired tenant\n"
+                "  licenses will NOT block write operations. This bypass is an\n"
+                "  explicit opt-in and MUST be false in production.\n"
+                + "!" * 72 + "\n"
+            )
+            _LICENSE_DISABLED_WARNED = True
+        return True
     cached = _LICENSE_CACHE.get(tenant_id)
     if cached and (_time.time() - cached[1]) < _LICENSE_TTL:
         return cached[0]
@@ -301,6 +311,17 @@ async def license_guard(request, call_next):
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 # ---------------------------------------------------------------------------
+# Model Context Protocol (MCP v2) Server Mount
+# ---------------------------------------------------------------------------
+try:
+    from app.mcp.server import mcp_server
+    app.mount("/mcp", mcp_server.sse_app())
+except Exception as _mcp_err:
+    import logging
+    logging.getLogger(__name__).warning("Failed to mount MCP v2 server: %s", _mcp_err)
+
+
+# ---------------------------------------------------------------------------
 # Prometheus Metrics Endpoint (I11 Application Monitoring)
 # ---------------------------------------------------------------------------
 import os
@@ -340,7 +361,16 @@ def get_metrics():
         f"dequa_active_threads_count {threads}",
     ]
     
-    return Response(content="\n".join(metrics_lines) + "\n", media_type="text/plain; version=0.0.4")
+    try:
+        from app.mcp.telemetry import generate_prometheus_metrics
+        mcp_metrics = generate_prometheus_metrics()
+    except Exception:
+        mcp_metrics = ""
+
+    body = "\n".join(metrics_lines) + "\n"
+    if mcp_metrics:
+        body += mcp_metrics.rstrip("\n") + "\n"
+    return Response(content=body, media_type="text/plain; version=0.0.4; charset=utf-8")
 
 # ---------------------------------------------------------------------------
 # Public Health Checks (I12 External Uptime Monitoring)
@@ -359,53 +389,36 @@ def healthz():
 @app.get("/readyz", summary="Unauthenticated database readiness check")
 def readyz(db: Session = Depends(get_db)):
     """
-    Returns 200 OK if the database is reachable. Used for readiness probes.
+    Returns 200 OK if the database is reachable, or 503 Service Unavailable if not.
     """
     try:
         db.execute(text("SELECT 1"))
         return {"status": "ready", "database": "connected"}
     except Exception as e:
-            db.close()
-    except Exception as exc:
-        print(f"[License] Boot check failed (non-fatal): {exc}")
-
-    # Only seed demo data when explicitly enabled (default in dev, disabled in prod)
-    if settings.SEED_DEV_DATA:
-        seed_db()
-        seed_sqlite_db()
-    else:
-        # Still ensure at least one tenant and admin exist for first-boot
-        db = SessionLocal()
-        try:
-            if db.query(models.Tenant).count() == 0 or db.query(models.User).count() == 0:
-                print("[Startup] No users found and SEED_DEV_DATA=false. "
-                      "Create your first admin via the CLI or API.")
-        finally:
-            db.close()
-
-    db = SessionLocal()
-    try:
-        users = db.query(models.User).all()
-        print("=" * 40)
-        print(f"USERS IN DATABASE ({len(users)})")
-        for u in users:
-            print(f"  {u.email} | {u.role} | active={u.is_active}")
-        print("=" * 40)
+        from fastapi.responses import JSONResponse
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not ready", "database": "unreachable", "error": str(e)}
+        )
     finally:
         db.close()
 
-    # Ensure upload directory exists with write permission
-    import os as _os
-    _upload_dir = _os.environ.get("UPLOAD_BASE_DIR", _os.path.join(_os.getcwd(), "test_files"))
+
+@app.on_event("startup")
+def on_startup():
+    from datetime import datetime as _dt
+    from app.services.scheduler_service import SchedulerService
+
+    # Ensure upload directory exists. Do NOT chmod it world-writable here: in
+    # containers the entrypoint owns the bind-mounted dir (chown + 0770), and a
+    # startup chmod 0o777 would widen host-side permissions unnecessarily.
+    _upload_dir = os.environ.get("UPLOAD_BASE_DIR", os.path.join(os.getcwd(), "test_files"))
     try:
-        _os.makedirs(_upload_dir, mode=0o777, exist_ok=True)
-        _os.chmod(_upload_dir, 0o777)
+        os.makedirs(_upload_dir, exist_ok=True)
     except Exception as _e:
         print(f"[Startup] Could not ensure upload dir {_upload_dir}: {_e}")
 
-    # ── Start APScheduler and re-sync all scheduled pipelines ──────────────
-    from app.services.scheduler_service import SchedulerService
-
+    # Start APScheduler and re-sync all scheduled pipelines
     SchedulerService.start()
 
     db = SessionLocal()
@@ -427,7 +440,6 @@ def readyz(db: Session = Depends(get_db)):
             )
             if ok:
                 synced += 1
-                # Restore persisted pause state — pipeline was paused before restart
                 try:
                     if getattr(p, "is_paused", False):
                         SchedulerService.pause_pipeline(p.id)
@@ -440,11 +452,7 @@ def readyz(db: Session = Depends(get_db)):
     finally:
         db.close()
 
-    # ── Mark stale running/pending jobs as failed ───────────────────────────
-    # If the server was restarted (or crashed) while jobs were running, those
-    # jobs are stuck forever in 'running' or 'pending' state because their
-    # worker threads died without updating the DB. Clean them up on startup.
-    from datetime import datetime as _dt
+    # Mark stale running/pending jobs as failed
     db = SessionLocal()
     try:
         stale_jobs = db.query(models.ValidationJob).filter(
@@ -486,11 +494,16 @@ def health_check():
     return {"status": "ok", "message": "ETL AI Agent SaaS API is up and running!"}
 
 
+from app.api import deps as _deps
+
+
 @app.get("/debug-db", tags=["System"])
-def debug_db():
-    # Disabled in production — this endpoint exposes user data
+def debug_db(current_user: models.User = Depends(_deps.require_admin)):
+    # Dev-only debugging aid — requires an authenticated admin and development
+    # mode. Returns 404 in every other environment so it is never reachable in
+    # production.
     if settings.ENVIRONMENT != "development":
-        return {"error": "This endpoint is only available in development mode."}
+        raise HTTPException(status_code=404, detail="Not Found")
     db = SessionLocal()
     try:
         users = [
@@ -508,7 +521,11 @@ def debug_db():
 
 
 @app.get("/force-seed", tags=["System"])
-def force_seed_endpoint():
+def force_seed_endpoint(current_user: models.User = Depends(_deps.require_admin)):
+    # Dev-only, and permanently disabled even then. Returns 404 outside
+    # development so it is never reachable in production.
+    if settings.ENVIRONMENT != "development":
+        raise HTTPException(status_code=404, detail="Not Found")
     # Disabled: this endpoint wiped all data. Use the seed_db() path on fresh deploys only.
     return {"status": "disabled", "message": "Force-seed endpoint is disabled to prevent accidental data loss."}
 
@@ -536,27 +553,63 @@ if os.path.exists(_DIST_DIR):
     # Catch-all route to serve index.html for React SPA client-side routing
     @app.get("/{path_name:path}")
     def serve_frontend(path_name: str):
-        # Prevent intercepting API routes, healthcheck, docs, etc.
+        from urllib.parse import unquote
+
+        # Prevent intercepting API routes, healthcheck, openapi, etc.
+        # NOTE: /docs is intentionally served by the SPA (Documentation page).
+        # Swagger UI lives at /api/docs (see FastAPI(docs_url=...) above).
         api_prefix = settings.API_V1_STR.lstrip("/")
         if (path_name.startswith(api_prefix) or 
             path_name.startswith("health") or 
-            path_name.startswith("docs") or 
+            path_name.startswith("metrics") or 
+            path_name.startswith("mcp") or 
             path_name.startswith("openapi.json") or 
             path_name.startswith("debug-db") or 
             path_name.startswith("force-seed")):
             from fastapi import HTTPException
             raise HTTPException(status_code=404, detail="Not Found")
 
-        file_path = os.path.join(_DIST_DIR, path_name)
-        if os.path.exists(file_path) and os.path.isfile(file_path):
-            response = FileResponse(file_path)
+        # Reject path traversal before touching the filesystem. The ASGI server
+        # usually decodes one level of percent-encoding (TestClient passes the
+        # raw form), so inspect the raw path plus every unquote level down to a
+        # fixed point.
+        candidates = []
+        decoded = path_name
+        seen = set()
+        while decoded not in seen:
+            seen.add(decoded)
+            candidates.append(decoded)
+            decoded = unquote(decoded)
+        for candidate in candidates:
+            normalized = candidate.replace("\\", "/")
+            if ("\x00" in normalized
+                    or normalized.startswith("/")
+                    or ".." in normalized.split("/")):
+                from fastapi import HTTPException
+                raise HTTPException(status_code=404, detail="Not Found")
+
+        # Confine to the dist root: an absolute path or an escaped relative path
+        # must never resolve outside _DIST_DIR.
+        dist_root = os.path.realpath(_DIST_DIR)
+        try:
+            real = os.path.realpath(os.path.join(dist_root, path_name))
+        except (ValueError, OSError):
+            # e.g. embedded NUL bytes -> reject rather than surface a 500
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="Not Found")
+        if real != dist_root and not real.startswith(dist_root + os.sep):
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="Not Found")
+
+        if os.path.isfile(real):
+            response = FileResponse(real)
             if path_name.lower().endswith("index.html"):
                 response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
                 response.headers["Pragma"] = "no-cache"
                 response.headers["Expires"] = "0"
             return response
-            
-        response = FileResponse(os.path.join(_DIST_DIR, "index.html"))
+
+        response = FileResponse(os.path.join(dist_root, "index.html"))
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"

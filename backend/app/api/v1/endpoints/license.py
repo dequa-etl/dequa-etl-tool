@@ -78,6 +78,11 @@ def activate_license(
     tenant.license_expires_at = result["expires_at"]
     tenant.license_max_users = result["max_users"]
     db.commit()
+    try:
+        from app.main import _LICENSE_CACHE
+        _LICENSE_CACHE.pop(tenant.id, None)
+    except Exception:
+        pass
     return {
         "message": "License activated successfully",
         "tier": result["tier"],

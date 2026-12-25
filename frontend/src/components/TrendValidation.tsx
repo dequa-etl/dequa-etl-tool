@@ -3,8 +3,9 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { observabilityApi, apiService } from '../services/api';
 import { toast } from '../utils/toast';
-import { BarChart2, TrendingDown, TrendingUp, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw, Home, ChevronLeft, ChevronRight, Sliders, Edit3 } from 'lucide-react';
+import { BarChart2, TrendingDown, Clock, Activity, Plus, Trash2, Mail, Database, Search, Check, X, CalendarClock, Play, Pause, Zap, CheckSquare, Square, PlayCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, RefreshCw, Home, ChevronLeft, ChevronRight, Sliders, Edit3, CheckCircle2, ArrowUpDown, ChevronDown } from 'lucide-react';
 import { List } from 'react-window';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface ObservabilityConfig {
   id: number;
@@ -266,18 +267,19 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
   const [schemaConfigs, setSchemaConfigs] = useState<any[]>([]);
   const [schemaAlerts, setSchemaAlerts] = useState<any[]>([]);
   const [schemaLoading, setSchemaLoading] = useState(false);
-  const [schemaSaving, setSchemaSaving] = useState(false);
   const [schemaRunning, setSchemaRunning] = useState(false);
 
   // Schema form state
-  const [schemaEnabled, setSchemaEnabled] = useState(false);
-  const [schemaScheduleEnabled, setSchemaScheduleEnabled] = useState(false);
-  const [schemaScheduleFreq, setSchemaScheduleFreq] = useState<'Hourly' | 'Daily' | 'Weekly' | 'Custom'>('Daily');
-  const [schemaScheduleHour, setSchemaScheduleHour] = useState('09');
-  const [schemaScheduleMinute, setSchemaScheduleMinute] = useState('00');
-  const [schemaScheduleDow, setSchemaScheduleDow] = useState('1');
-  const [schemaCustomCron, setSchemaCustomCron] = useState('');
-  const [schemaEmailRecipients, setSchemaEmailRecipients] = useState('');
+  const [, setSchemaEnabled] = useState(false);
+  const [, setSchemaScheduleEnabled] = useState(false);
+  const [, setSchemaScheduleFreq] = useState<'Hourly' | 'Daily' | 'Weekly' | 'Custom'>('Daily');
+  const [, setSchemaScheduleHour] = useState('09');
+  const [, setSchemaScheduleMinute] = useState('00');
+  const [, setSchemaScheduleDow] = useState('1');
+  const [, setSchemaCustomCron] = useState('');
+
+  // Schema email alerts
+  const [, setSchemaEmailRecipients] = useState('');
 
   const loadSchemaData = useCallback(async (connId: number) => {
     if (!connId) return;
@@ -334,44 +336,6 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
     }
   }, [connections, selectedConnectionId]);
 
-  const schemaDerivedCron = useMemo(() => {
-    if (!schemaScheduleEnabled) return null;
-    if (schemaScheduleFreq === 'Hourly') return '0 * * * *';
-    if (schemaScheduleFreq === 'Daily') return `${schemaScheduleMinute} ${schemaScheduleHour} * * *`;
-    if (schemaScheduleFreq === 'Weekly') return `${schemaScheduleMinute} ${schemaScheduleHour} * * ${schemaScheduleDow}`;
-    return schemaCustomCron.trim() || null;
-  }, [schemaScheduleEnabled, schemaScheduleFreq, schemaScheduleHour, schemaScheduleMinute, schemaScheduleDow, schemaCustomCron]);
-
-  const handleSaveSchemaConfig = async () => {
-    if (!schemaConfig) return;
-    setSchemaSaving(true);
-    try {
-      const emailRecipients = schemaEmailRecipients
-        ? schemaEmailRecipients.split(',').map((e: string) => e.trim()).filter(Boolean)
-        : null;
-
-      const updated = await observabilityApi.updateSchemaConfig(schemaConfig.id, {
-        enabled: schemaEnabled,
-        email_recipients: emailRecipients
-      });
-
-      const finalConfig = await observabilityApi.scheduleSchemaConfig(schemaConfig.id, {
-        schedule_cron: schemaDerivedCron || '',
-        schedule_enabled: schemaScheduleEnabled
-      });
-
-      setSchemaConfig(finalConfig);
-      toast.success('Schema observability configuration saved successfully.');
-      loadSchemaData(selectedConnectionId);
-      loadData();
-    } catch (e: any) {
-      console.error(e);
-      toast.error('Failed to save schema config', e?.message || 'Unknown error');
-    } finally {
-      setSchemaSaving(false);
-    }
-  };
-
   const handleRunSchemaNow = async () => {
     if (!schemaConfig) return;
     setSchemaRunning(true);
@@ -392,7 +356,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
   const toggleSchemaEnabled = async (conn: any) => {
     try {
       const cfg = await observabilityApi.getSchemaConfig(conn.id);
-      const updated = await observabilityApi.updateSchemaConfig(cfg.id, {
+      await observabilityApi.updateSchemaConfig(cfg.id, {
         enabled: !cfg.enabled,
         email_recipients: cfg.email_recipients || []
       });
@@ -932,10 +896,44 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
     );
   }, [configs, connections, configSearchQuery]);
 
-  const filteredSummary = useMemo(() => {
+  const rawFilteredSummary = useMemo(() => {
     const currentConnIds = new Set(connections.map(cn => cn.id));
     return summary.filter(s => currentConnIds.has(s.connection_id));
   }, [summary, connections]);
+
+  const [trendSortField, setTrendSortField] = useState<'table_name' | 'latest_count' | 'change_pct'>('table_name');
+  const [trendSortDir, setTrendSortDir] = useState<'asc' | 'desc'>('asc');
+  const [trendPage, setTrendPage] = useState<number>(1);
+  const [trendPageSize, setTrendPageSize] = useState<number>(10);
+
+  const handleTrendSort = (field: 'table_name' | 'latest_count' | 'change_pct') => {
+    if (trendSortField === field) {
+      setTrendSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setTrendSortField(field);
+      setTrendSortDir('asc');
+    }
+  };
+
+  const filteredSummary = useMemo(() => {
+    return [...rawFilteredSummary].sort((a, b) => {
+      const dir = trendSortDir === 'asc' ? 1 : -1;
+      if (trendSortField === 'table_name') {
+        return (a.table_name || '').localeCompare(b.table_name || '') * dir;
+      }
+      if (trendSortField === 'latest_count') {
+        return ((a.latest_count ?? 0) - (b.latest_count ?? 0)) * dir;
+      }
+      if (trendSortField === 'change_pct') {
+        return ((a.change_pct ?? 0) - (b.change_pct ?? 0)) * dir;
+      }
+      return 0;
+    });
+  }, [rawFilteredSummary, trendSortField, trendSortDir]);
+
+  const pagedSummary = useMemo(() => {
+    return filteredSummary.slice((trendPage - 1) * trendPageSize, trendPage * trendPageSize);
+  }, [filteredSummary, trendPage, trendPageSize]);
 
   const allFilteredSelected = filteredConfigs.length > 0 && filteredConfigs.every(c => selectedIds.has(c.id));
   const someFilteredSelected = filteredConfigs.length > 0 && filteredConfigs.some(c => selectedIds.has(c.id)) && !allFilteredSelected;
@@ -955,9 +953,9 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
               )}
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">
+              <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">
                 {activeTab === 'volume' ? 'Trend & Volume Validation' : 'Schema Drift Protection'}
-              </h1>
+              </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {activeTab === 'volume'
                   ? 'Monitor row counts and alert on unusual drops or spikes'
@@ -1023,6 +1021,45 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
         </div>
       </div>
 
+      {/* Flagship KPI Metrics Grid */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Monitored Tables"
+          value={activeTab === 'volume' ? configs.length : connections.length}
+          icon={Activity}
+          variant="indigo"
+          trend={{ value: 'Parity Monitored', direction: 'neutral' }}
+          sparklineData={[10, 15, 20, 25, 30, configs.length || 35]}
+        />
+        <StandardMetricsCard
+          label="Active Continuous Checks"
+          value={activeTab === 'volume' ? activeChecks : schemaConfigs.filter(c => c.enabled).length}
+          icon={CheckCircle2}
+          variant="emerald"
+          trend={{ value: 'Hourly / Daily Run', direction: 'up' }}
+          sparklineData={[8, 12, 18, 22, 28, activeChecks || 30]}
+        />
+        <StandardMetricsCard
+          label="Lookback Profiles"
+          value={activeTab === 'volume' ? summary.length : schemaConfigs.length}
+          icon={BarChart2}
+          variant="cyan"
+          trend={{ value: '30-Day Window', direction: 'neutral' }}
+          sparklineData={[5, 10, 15, 20, 22, 25, summary.length || 28]}
+        />
+        <StandardMetricsCard
+          label="Anomalies & Drifts"
+          value={summary.filter((s: any) => s.change_pct !== null && s.change_pct < -s.max_drop_percent).length}
+          icon={AlertTriangle}
+          variant={summary.filter((s: any) => s.change_pct !== null && s.change_pct < -s.max_drop_percent).length > 0 ? 'rose' : 'emerald'}
+          trend={{
+            value: summary.filter((s: any) => s.change_pct !== null && s.change_pct < -s.max_drop_percent).length > 0 ? 'Action Needed' : 'Zero Drift',
+            direction: summary.filter((s: any) => s.change_pct !== null && s.change_pct < -s.max_drop_percent).length > 0 ? 'down' : 'up'
+          }}
+          sparklineData={[3, 2, 4, 1, 2, 3, summary.filter((s: any) => s.change_pct !== null && s.change_pct < -s.max_drop_percent).length]}
+        />
+      </StandardKPIGrid>
+
       {/* ── Tab Switcher ── */}
       <div className="flex gap-2 p-1 bg-slate-100 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/50 rounded-xl w-fit shrink-0">
         <button
@@ -1072,7 +1109,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
               <div className="space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">1. Anomaly Criteria</h3>
                 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Trend Type</label>
                     <div className="relative">
@@ -1179,7 +1216,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
 
                     {/* Time picker — shown for Daily & Weekly */}
                     {(editForm.schedule_freq === 'Daily' || editForm.schedule_freq === 'Weekly') && (
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
                           <select
@@ -1370,7 +1407,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
               <div className="space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">2. Anomaly Criteria</h3>
                 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Trend Type</label>
                     <div className="relative">
@@ -1477,7 +1514,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
 
                     {/* Time picker — shown for Daily & Weekly */}
                     {(scheduleFreq === 'Daily' || scheduleFreq === 'Weekly') && (
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
                           <select
@@ -1608,7 +1645,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
                 </label>
                 {applyAnomaly && (
                   <div className="space-y-4 pl-7 animate-in fade-in duration-200">
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Trend Type</label>
                         <div className="relative">
@@ -1719,7 +1756,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
                           </div>
                         </div>
                         {(bulkScheduleFreq === 'Daily' || bulkScheduleFreq === 'Weekly') && (
-                          <div className="grid grid-cols-2 gap-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                               <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
                               <select className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
@@ -2143,19 +2180,36 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
                         <p className="text-sm font-medium">No checks yet — create one to get started</p>
                       </div>
                     ) : (
-                      <table className="w-full text-sm border-separate border-spacing-y-1">
+                      <>
+                        <div className="overflow-x-auto w-full">
+                        <table className="w-full min-w-[640px] text-sm border-separate border-spacing-y-1">
                         <thead>
-                          <tr>
-                            <th className="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Table</th>
-                            <th className="text-right text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Latest Count</th>
-                            <th className="text-right text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">vs Avg</th>
+                          <tr className="select-none">
+                            <th className="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">
+                              <button type="button" onClick={() => handleTrendSort('table_name')} className="flex items-center gap-1 hover:text-slate-600 dark:hover:text-slate-200">
+                                <span>Table</span>
+                                <ArrowUpDown size={10} className={trendSortField === 'table_name' ? 'text-blue-600' : 'text-slate-400'} />
+                              </button>
+                            </th>
+                            <th className="text-right text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">
+                              <button type="button" onClick={() => handleTrendSort('latest_count')} className="inline-flex items-center gap-1 hover:text-slate-600 dark:hover:text-slate-200">
+                                <span>Latest Count</span>
+                                <ArrowUpDown size={10} className={trendSortField === 'latest_count' ? 'text-blue-600' : 'text-slate-400'} />
+                              </button>
+                            </th>
+                            <th className="text-right text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">
+                              <button type="button" onClick={() => handleTrendSort('change_pct')} className="inline-flex items-center gap-1 hover:text-slate-600 dark:hover:text-slate-200">
+                                <span>vs Avg</span>
+                                <ArrowUpDown size={10} className={trendSortField === 'change_pct' ? 'text-blue-600' : 'text-slate-400'} />
+                              </button>
+                            </th>
                             <th className="text-center text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Trend</th>
                             <th className="text-center text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Status</th>
                             <th className="text-right text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 pb-2">Last Run</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {filteredSummary.map((row: any) => {
+                          {pagedSummary.map((row: any) => {
                             const connName = connections.find(c => c.id === row.connection_id)?.name ?? `#${row.connection_id}`;
                             const isAnomaly = row.change_pct !== null && (
                               row.change_pct < -row.max_drop_percent ||
@@ -2232,6 +2286,54 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
                           })}
                         </tbody>
                       </table>
+                      </div>
+
+                      {/* Trend Validation Pagination Toolbar */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3 py-2.5 mt-2 border-t border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 select-none text-xs text-slate-500 dark:text-slate-400 rounded-lg">
+                        <div className="flex items-center gap-2 font-medium">
+                          <span>Rows per page:</span>
+                          <div className="relative">
+                            <select
+                              value={trendPageSize}
+                              onChange={e => {
+                                setTrendPageSize(Number(e.target.value));
+                                setTrendPage(1);
+                              }}
+                              className="pl-2 pr-6 py-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none appearance-none cursor-pointer"
+                            >
+                              <option value={5}>5</option>
+                              <option value={10}>10</option>
+                              <option value={25}>25</option>
+                              <option value={50}>50</option>
+                            </select>
+                            <ChevronDown size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                          </div>
+                          <span className="mx-1 text-slate-300 dark:text-slate-700">|</span>
+                          <span>{(trendPage - 1) * trendPageSize + 1}–{Math.min(trendPage * trendPageSize, filteredSummary.length)} of {filteredSummary.length} checks</span>
+                        </div>
+                        <div className="flex items-center gap-1 select-none">
+                          <button
+                            type="button"
+                            onClick={() => setTrendPage(p => Math.max(1, p - 1))}
+                            disabled={trendPage === 1}
+                            className="p-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+                          >
+                            <ChevronLeft size={12} />
+                          </button>
+                          <span className="text-xs font-bold text-slate-700 dark:text-slate-300 px-1.5">
+                            Page {trendPage} of {Math.max(1, Math.ceil(filteredSummary.length / trendPageSize))}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setTrendPage(p => Math.min(Math.ceil(filteredSummary.length / trendPageSize), p + 1))}
+                            disabled={trendPage >= Math.ceil(filteredSummary.length / trendPageSize)}
+                            className="p-1 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors"
+                          >
+                            <ChevronRight size={12} />
+                          </button>
+                        </div>
+                      </div>
+                      </>
                     )}
                   </div>
                 </div>
@@ -2610,7 +2712,7 @@ export default function TrendValidation({ environment }: TrendValidationProps = 
 
                     {/* Time picker — shown for Daily & Weekly */}
                     {(schemaEditForm.schedule_freq === 'Daily' || schemaEditForm.schedule_freq === 'Weekly') && (
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[13px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">Hour (UTC)</label>
                           <select

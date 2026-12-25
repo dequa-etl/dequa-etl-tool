@@ -64,29 +64,55 @@ _active_runs = collections.defaultdict(set)
 _queued_runs = collections.defaultdict(list)
 
 CONCURRENCY_LIMIT = 2  # Max 2 concurrent validation jobs per tenant
+_MAX_SUBMIT_RETRIES = 1  # Requeue a popped queued job at the front once on submit failure
 
 
 def _job_completed(tenant_id: int, job_id: int):
+    # Pop the next queued job (if any) WITHOUT holding the lock across
+    # executor.submit(): submitting under _lock can deadlock when the
+    # ThreadPoolExecutor blocks the calling worker thread on pool exhaustion.
+    next_job = None
     with _lock:
         _active_runs[tenant_id].discard(job_id)
         logger.info(f"Job {job_id} completed. Tenant {tenant_id} active jobs: {len(_active_runs[tenant_id])}")
 
         # If there are queued jobs for this tenant, trigger the next one
         if _queued_runs[tenant_id]:
-            next_job_id, next_fn, next_args, next_kwargs = _queued_runs[tenant_id].pop(0)
+            next_job_id, next_fn, next_args, next_kwargs, next_retries = _queued_runs[tenant_id].pop(0)
             _active_runs[tenant_id].add(next_job_id)
             logger.info(f"Triggering queued job {next_job_id} for tenant {tenant_id}")
+            next_job = (next_job_id, next_fn, next_args, next_kwargs, next_retries)
 
-            # Submit to executor
-            future = _executor.submit(next_fn, *next_args, **next_kwargs)
+    if next_job is None:
+        return
+    next_job_id, next_fn, next_args, next_kwargs, retries = next_job
+    try:
+        future = _executor.submit(next_fn, *next_args, **next_kwargs)
+    except Exception as e:  # pool failure (e.g. transient shutdown): requeue at the FRONT
+        if retries < _MAX_SUBMIT_RETRIES:
+            logger.error(
+                f"Failed to submit queued job {next_job_id}: {e}. "
+                f"Re-queueing at the front (retry {retries + 1}/{_MAX_SUBMIT_RETRIES})."
+            )
+            with _lock:
+                _active_runs[tenant_id].discard(next_job_id)
+                _queued_runs[tenant_id].insert(0, (next_job_id, next_fn, next_args, next_kwargs, retries + 1))
+        else:
+            logger.error(
+                f"Failed to submit queued job {next_job_id}: {e}. "
+                f"Giving up after {_MAX_SUBMIT_RETRIES} retries."
+            )
+            with _lock:
+                _active_runs[tenant_id].discard(next_job_id)
+        return
 
-            def _done_callback(f: Future, tid=tenant_id, jid=next_job_id):
-                exc = f.exception()
-                if exc:
-                    logger.error(f"Queued job {jid} raised an unhandled exception", exc_info=exc)
-                _job_completed(tid, jid)
+    def _done_callback(f: Future, tid=tenant_id, jid=next_job_id):
+        exc = f.exception()
+        if exc:
+            logger.error(f"Queued job {jid} raised an unhandled exception", exc_info=exc)
+        _job_completed(tid, jid)
 
-            future.add_done_callback(_done_callback)
+    future.add_done_callback(_done_callback)
 
 
 def submit_job(fn: Callable, *args: Any, **kwargs: Any) -> Future:
@@ -123,27 +149,38 @@ def submit_job(fn: Callable, *args: Any, **kwargs: Any) -> Future:
     finally:
         db.close()
 
+    # Reserve capacity under the lock, then submit OUTSIDE the lock so a
+    # blocked ThreadPoolExecutor.submit() can never stall queue processing.
     with _lock:
         if len(_active_runs[tenant_id]) < CONCURRENCY_LIMIT:
             _active_runs[tenant_id].add(job_id)
-            logger.info(f"Submitting job {job_id} immediately. Tenant {tenant_id} active jobs: {len(_active_runs[tenant_id])}")
-            future = _executor.submit(fn, *args, **kwargs)
-
-            def _done_callback(f: Future):
-                exc = f.exception()
-                if exc:
-                    logger.error(f"Job {job_id} raised an unhandled exception", exc_info=exc)
-                _job_completed(tenant_id, job_id)
-
-            future.add_done_callback(_done_callback)
-            return future
         else:
-            _queued_runs[tenant_id].append((job_id, fn, args, kwargs))
+            _queued_runs[tenant_id].append((job_id, fn, args, kwargs, 0))
             logger.info(f"Tenant {tenant_id} concurrency limit reached. Queuing job {job_id}. Queue length: {len(_queued_runs[tenant_id])}")
 
-            # Return a dummy future (caller ignores result)
+            # Return a resolved dummy future (callers may await it) so
+            # future.result() never hangs.
             dummy_future = Future()
+            dummy_future.set_result(None)
             return dummy_future
+
+    logger.info(f"Submitting job {job_id} immediately. Tenant {tenant_id} active jobs: {len(_active_runs[tenant_id])}")
+    try:
+        future = _executor.submit(fn, *args, **kwargs)
+    except Exception as e:
+        logger.error(f"Failed to submit job {job_id}: {e}")
+        with _lock:
+            _active_runs[tenant_id].discard(job_id)
+        raise
+
+    def _done_callback(f: Future):
+        exc = f.exception()
+        if exc:
+            logger.error(f"Job {job_id} raised an unhandled exception", exc_info=exc)
+        _job_completed(tenant_id, job_id)
+
+    future.add_done_callback(_done_callback)
+    return future
 
 
 def shutdown(wait: bool = True) -> None:

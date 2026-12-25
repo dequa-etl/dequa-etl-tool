@@ -59,7 +59,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' https://fonts.gstatic.com; "
             "img-src 'self' data: blob:; "
-            "connect-src 'self' ws: wss: https:; "
+            "connect-src 'self' http: https: ws: wss:; "
             "frame-ancestors 'none';"
         )
         # Only add HSTS in production/staging (behind TLS termination)
@@ -75,10 +75,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     Sliding-window per-IP rate limiter applied globally.
 
     Defaults: 200 requests / 60 seconds per client IP.
-    Exempt paths: /health, /docs, /openapi.json (avoid blocking monitoring probes).
+    Exempt paths: /health, /api/docs, /openapi.json (avoid blocking monitoring probes).
     """
 
-    _EXEMPT = {"/health", "/docs", "/redoc", "/openapi.json"}
+    _EXEMPT = {"/health", "/api/docs", "/api/redoc", "/openapi.json", "/healthz", "/readyz", "/metrics"}
 
     def __init__(self, app, max_requests: int = 200, window_seconds: float = 60.0):
         super().__init__(app)
@@ -124,7 +124,7 @@ class IPAllowlistMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Exempt routes (docs, health checks, login, sso callbacks, websockets, local assets, public setup)
         exempt_prefixes = [
-            "/docs", "/redoc", "/openapi.json", "/health",
+            "/api/docs", "/api/redoc", "/openapi.json", "/health",
             "/api/v1/auth", "/api/v1/setup", "/api/v1/license",
             "/api/v1/pipelines/webhook", "/ws"
         ]

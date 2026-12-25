@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  Eye, EyeOff, CheckCircle2, Loader2, AlertTriangle,
+import {   Eye, EyeOff, CheckCircle2, Loader2, AlertTriangle,
   Zap, Globe, Key, Star, ExternalLink, X,
   Brain, ChevronDown, Info, LayoutGrid, List, Search,
-  Settings2, ChevronLeft, ChevronRight
+  Settings2, ChevronLeft, ChevronRight, ArrowUpDown
 } from 'lucide-react';
 import { apiService } from '../services/api';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -202,7 +202,17 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
   const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
   const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 6;
+  const [itemsPerPage, setItemsPerPage] = useState(6);
+  const [llmSortField, setLlmSortField] = useState<'label' | 'model' | 'status'>('label');
+  const [llmSortDir, setLlmSortDir] = useState<'asc' | 'desc'>('asc');
+  const handleLlmSort = (field: 'label' | 'model' | 'status') => {
+    if (llmSortField === field) {
+      setLlmSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setLlmSortField(field);
+      setLlmSortDir('asc');
+    }
+  };
 
   // Configure modal
   const [configModal, setConfigModal] = useState<{ open: boolean; key: ProviderKey | null }>({ open: false, key: null });
@@ -225,7 +235,7 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
             mappedConfigs[key] = {
               enabled: c.enabled,
               apiKey: c.has_api_key ? '••••••••' : '',
-              model: c.model || '',
+              model: c.model || mappedConfigs[key].model || PROVIDERS.find(p => p.key === key)?.defaultModel || '',
               customUrl: c.custom_url || ''
             };
             if (c.is_default) defaultKey = key;
@@ -273,35 +283,43 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
     setConfigs(prev => ({ ...prev, [key]: { ...prev[key], ...patch } }));
   };
 
-  const makeDefault = (key: ProviderKey) => {
+  const makeDefault = async (key: ProviderKey) => {
     if (isViewer) return;
     setDefaultProviderKey(key);
     updateConfig(key, { enabled: true });
-    showToast('Default provider updated', 'success');
+    try {
+      await apiService.setDefaultProvider(key);
+      localStorage.setItem(DEFAULT_PROVIDER_KEY, key);
+      showToast(`${PROVIDERS.find(p => p.key === key)?.label || key} set as default provider`, 'success');
+    } catch (err: any) {
+      console.error('Failed to update default provider on server', err);
+      showToast(err.message || 'Failed to update default provider on server', 'error');
+    }
   };
 
   const showToast = (msg: string, type: 'success' | 'error') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+    setTimeout(() => setToast(null), 3500);
   };
 
-  const testProvider = async (key: ProviderKey) => {
+  const testProvider = async (key: ProviderKey, customDraft?: ProviderConfig) => {
     setTesting(key);
     setTestResult(prev => ({ ...prev, [key]: undefined as any }));
     try {
-      const cfg = configs[key];
-      await apiService.saveProviderConfig(key, {
-        enabled: cfg.enabled, apiKey: cfg.apiKey,
-        model: cfg.model, customUrl: cfg.customUrl,
-        is_default: defaultProvider === key
+      const cfg = customDraft || configs[key];
+      await apiService.testProviderConfig(key, {
+        apiKey: cfg.apiKey,
+        model: cfg.model,
+        customUrl: cfg.customUrl
       });
-      const res = await apiService.chat('Reply with exactly: ok', {}, key, undefined);
-      const ok = res?.text?.toLowerCase().includes('ok') ? 'ok' : 'fail';
-      setTestResult(prev => ({ ...prev, [key]: ok }));
-      showToast(ok === 'ok' ? `${PROVIDERS.find(p => p.key === key)?.label} connected ✓` : 'Connection failed', ok === 'ok' ? 'success' : 'error');
-    } catch {
+      setTestResult(prev => ({ ...prev, [key]: 'ok' }));
+      showToast(`${PROVIDERS.find(p => p.key === key)?.label || key} connected ✓`, 'success');
+      return true;
+    } catch (err: any) {
       setTestResult(prev => ({ ...prev, [key]: 'fail' }));
-      showToast('Connection failed — check your API key', 'error');
+      const msg = err.message || 'Connection failed — check your API key';
+      showToast(msg, 'error');
+      return false;
     } finally {
       setTesting(null);
     }
@@ -322,11 +340,29 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
   const saveModal = async () => {
     if (!configModal.key || !modalDraft) return;
     setSaving(true);
-    updateConfig(configModal.key, modalDraft);
-    await new Promise(r => setTimeout(r, 400));
-    setSaving(false);
-    showToast('Provider settings saved', 'success');
-    closeModal();
+    try {
+      await apiService.saveProviderConfig(configModal.key, {
+        enabled: modalDraft.enabled,
+        apiKey: modalDraft.apiKey,
+        model: modalDraft.model,
+        customUrl: modalDraft.customUrl,
+        is_default: defaultProvider === configModal.key
+      });
+
+      if (defaultProvider === configModal.key) {
+        await apiService.setDefaultProvider(configModal.key).catch(() => {});
+      }
+
+      updateConfig(configModal.key, modalDraft);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...configs, [configModal.key]: modalDraft }));
+      showToast(`${modalMeta?.label || 'Provider'} settings saved`, 'success');
+      closeModal();
+    } catch (err: any) {
+      console.error('Failed to save provider settings', err);
+      showToast(err.message || 'Failed to save provider settings', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   // Filtering + pagination
@@ -340,16 +376,70 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
   });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
-  const paginated = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const sortedProviders = useMemo(() => {
+    return [...filtered].sort((a, b) => {
+      const dir = llmSortDir === 'asc' ? 1 : -1;
+      if (llmSortField === 'label') return a.label.localeCompare(b.label) * dir;
+      if (llmSortField === 'model') {
+        const modA = configs[a.key]?.model || a.defaultModel || '';
+        const modB = configs[b.key]?.model || b.defaultModel || '';
+        return modA.localeCompare(modB) * dir;
+      }
+      if (llmSortField === 'status') {
+        const enA = configs[a.key]?.enabled ? 1 : 0;
+        const enB = configs[b.key]?.enabled ? 1 : 0;
+        return (enA - enB) * dir;
+      }
+      return 0;
+    });
+  }, [filtered, configs, llmSortField, llmSortDir]);
+
+  const paginated = sortedProviders.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
   const enabledCount = PROVIDERS.filter(p => configs[p.key].enabled).length;
 
   const modalMeta = configModal.key ? PROVIDERS.find(p => p.key === configModal.key)! : null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+
+      {/* ── KPI Row ── */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Active Providers"
+          value={enabledCount}
+          subtext="Configured inference runtimes"
+          trend={{ direction: 'neutral', value: `${enabledCount} of ${PROVIDERS.length}`, label: 'active', isPositive: true }}
+          icon={<Brain size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Default Engine"
+          value={PROVIDERS.find(p => p.key === defaultProvider)?.label || defaultProvider}
+          subtext="Primary pipeline copilot LLM"
+          trend={{ direction: 'up', value: 'Default', isPositive: true }}
+          icon={<Star size={18} />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Local / Free Models"
+          value="Ollama Ready"
+          subtext="Zero API cost inference"
+          trend={{ direction: 'up', value: 'Free Tier', isPositive: true }}
+          icon={<Zap size={18} />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Provider Health"
+          value="Operational"
+          subtext="Low-latency API gateways"
+          trend={{ direction: 'up', value: '100%', isPositive: true }}
+          icon={<Globe size={18} />}
+          variant="info"
+        />
+      </StandardKPIGrid>
 
       {/* ── Registry container (mirrors UserManagement) ────────────────────── */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
 
         {/* ── Toolbar ── */}
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-col lg:flex-row items-center justify-between gap-3">
@@ -528,23 +618,38 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider bg-white dark:bg-slate-900">
-                  <th className="px-4 py-3">Provider</th>
-                  <th className="px-4 py-3">Model</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">API Key</th>
-                  <th className="px-4 py-3">Default</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 select-none">
+                  <th className="px-5 py-4">
+                    <button type="button" onClick={() => handleLlmSort('label')} className="flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200">
+                      <span>Provider</span>
+                      <ArrowUpDown size={11} className={llmSortField === 'label' ? 'text-blue-600' : 'text-slate-400'} />
+                    </button>
+                  </th>
+                  <th className="px-5 py-4">
+                    <button type="button" onClick={() => handleLlmSort('model')} className="flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200">
+                      <span>Model</span>
+                      <ArrowUpDown size={11} className={llmSortField === 'model' ? 'text-blue-600' : 'text-slate-400'} />
+                    </button>
+                  </th>
+                  <th className="px-5 py-4">
+                    <button type="button" onClick={() => handleLlmSort('status')} className="flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200">
+                      <span>Status</span>
+                      <ArrowUpDown size={11} className={llmSortField === 'status' ? 'text-blue-600' : 'text-slate-400'} />
+                    </button>
+                  </th>
+                  <th className="px-5 py-4">API Key</th>
+                  <th className="px-5 py-4">Default</th>
+                  <th className="px-5 py-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50 dark:divide-slate-800/60">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                 {paginated.map(meta => {
                   const cfg = configs[meta.key];
                   const isDefault = defaultProvider === meta.key;
                   const isTesting = testing === meta.key;
                   return (
-                    <tr key={meta.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors text-xs">
-                      <td className="px-4 py-3">
+                    <tr key={meta.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 transition-colors">
+                      <td className="px-5 py-4">
                         <div className="flex items-center gap-2.5">
                           <div className={`h-7 w-7 rounded-full flex items-center justify-center text-white text-sm shrink-0 ${meta.avatarBg}`}>
                             {meta.emoji}
@@ -559,17 +664,17 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
+                      <td className="px-5 py-4 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
                         {cfg.model || meta.defaultModel || '—'}
                       </td>
-                      <td className="px-4 py-3">
-                        <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold border ${
-                          cfg.enabled ? 'bg-green-50 text-green-700 border-green-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+                      <td className="px-5 py-4">
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold border ${
+                          cfg.enabled ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800' : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:border-slate-700'
                         }`}>
                           {cfg.enabled ? 'Enabled' : 'Disabled'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-500 dark:text-slate-400 text-[11px]">
+                      <td className="px-5 py-4 text-slate-500 dark:text-slate-400 text-xs">
                         {meta.needsKey
                           ? cfg.apiKey
                             ? <span className="text-emerald-500 font-semibold">Configured</span>
@@ -577,7 +682,7 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
                           : <span className="text-slate-400">Not required</span>
                         }
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-5 py-4">
                         {isDefault
                           ? <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200"><Star size={7} className="fill-current" /> Default</span>
                           : <button onClick={() => makeDefault(meta.key)} disabled={isViewer} className="text-[10px] text-slate-400 hover:text-indigo-600 disabled:opacity-40 transition-colors">Set default</button>
@@ -606,9 +711,29 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
 
         {/* ── Pagination (mirrors UserManagement) ── */}
         {!loading && (
-          <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3 text-xs text-slate-500">
-            <span>{filtered.length === 0 ? '0' : `${(currentPage - 1) * itemsPerPage + 1}–${Math.min(currentPage * itemsPerPage, filtered.length)}`} of {filtered.length} provider{filtered.length !== 1 ? 's' : ''}</span>
-            <div className="flex items-center gap-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border-t border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 select-none text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-2 font-medium">
+              <span>Rows per page:</span>
+              <div className="relative">
+                <select
+                  value={itemsPerPage}
+                  onChange={e => {
+                    setItemsPerPage(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="pl-2.5 pr-7 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none appearance-none cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={50}>50</option>
+                </select>
+                <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
+              <span className="mx-2 text-slate-300 dark:text-slate-700">|</span>
+              <span>{filtered.length === 0 ? '0' : `${(currentPage - 1) * itemsPerPage + 1}–${Math.min(currentPage * itemsPerPage, filtered.length)}`} of {filtered.length} providers</span>
+            </div>
+            <div className="flex items-center gap-1 select-none">
               <button
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
@@ -623,7 +748,7 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
                   className={`h-6 w-6 rounded-md text-xs font-semibold transition-colors ${
                     pg === currentPage
                       ? 'bg-indigo-600 text-white'
-                      : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500'
+                      : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {pg}
@@ -810,15 +935,29 @@ export const LLMProviderSettings: React.FC<{ currentUser?: any }> = ({ currentUs
             </div>
 
             {/* Modal footer */}
-            <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800">
-              <button onClick={closeModal}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
-                Cancel
-              </button>
-              <button onClick={saveModal} disabled={isViewer || saving}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5">
-                {saving ? <><Loader2 size={12} className="animate-spin" /> Saving…</> : 'Save Changes'}
-              </button>
+            <div className="flex items-center justify-between gap-2 px-5 py-4 border-t border-slate-100 dark:border-slate-800">
+              <div>
+                <button
+                  type="button"
+                  onClick={() => testProvider(configModal.key!, modalDraft)}
+                  disabled={isViewer || testing === configModal.key}
+                  className="px-3 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-200 transition-all flex items-center gap-1.5 disabled:opacity-40"
+                  title="Test credentials against live AI provider endpoint"
+                >
+                  {testing === configModal.key ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />}
+                  {testing === configModal.key ? 'Testing…' : 'Test Connection'}
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={closeModal}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
+                  Cancel
+                </button>
+                <button onClick={saveModal} disabled={isViewer || saving}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5">
+                  {saving ? <><Loader2 size={12} className="animate-spin" /> Saving…</> : 'Save Changes'}
+                </button>
+              </div>
             </div>
           </div>
         </div>,

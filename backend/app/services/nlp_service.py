@@ -3,13 +3,19 @@ import json
 import logging
 from typing import List, Dict, Any, Tuple, Optional
 from sqlalchemy.orm import Session
-from crewai import Crew, Process
+
+try:
+    from crewai import Crew, Process, Agent, Task
+    HAS_CREWAI = True
+except ImportError:
+    Crew = Process = Agent = Task = None
+    HAS_CREWAI = False
 
 from app.database import models
 from app.core.config import settings
 from app.services.schema_extractor import fetch_tables, fetch_columns
 from app.agents.agents import get_llm
-from crewai import Agent, Task
+from app.services.llm_client import resolve_tenant_llm_config, call_llm
 
 logger = logging.getLogger(__name__)
 
@@ -17,15 +23,24 @@ def clean_token(token: str) -> str:
     return token.strip(".,;:()[]{}'\"`").lower()
 
 def extract_potential_columns(text: str) -> List[str]:
-    """Helper to extract comma-separated or space-separated column names."""
-    matches = re.findall(r"(?:joining on|join on|keys?|columns?|compare|checking)\s+([a-zA-Z0-9_, ]+)", text, re.IGNORECASE)
+    """Helper to extract comma-separated or space-separated column names, including hashtags."""
     cols = []
+    # 1. Direct hashtags (#col)
+    hash_matches = re.findall(r"#([a-zA-Z0-9_\-]+)", text)
+    for h in hash_matches:
+        h_clean = clean_token(h)
+        if h_clean and h_clean not in cols:
+            cols.append(h_clean)
+
+    # 2. Key/column phrases
+    matches = re.findall(r"(?:primary\s+keys?|composite\s+keys?|joining\s+on|join\s+on|keys?|columns?|compare|checking)\s*(?:as|is|are|:)?\s*([#a-zA-Z0-9_, ]+)", text, re.IGNORECASE)
     if matches:
         for match in matches:
             for part in re.split(r"[\s,]+", match):
                 part_clean = clean_token(part)
-                if part_clean and part_clean not in {"and", "on", "or", "in", "to", "the", "table", "connection"}:
-                    cols.append(part_clean)
+                if part_clean and part_clean not in {"and", "on", "or", "in", "to", "the", "table", "connection", "as", "is", "are"}:
+                    if part_clean not in cols:
+                        cols.append(part_clean)
     return list(dict.fromkeys(cols))
 
 def extract_tables_from_prompt(prompt: str, connections: List[models.DataConnection]) -> Tuple[Optional[str], Optional[str], Optional[int], Optional[int]]:
@@ -102,120 +117,401 @@ def extract_tables_from_prompt(prompt: str, connections: List[models.DataConnect
         
     return "BRONZE_SALES", "GOLD_SALES_AGG", None, None
 
+_ENGINE_WORDS = {
+    "sqlite", "postgres", "postgresql", "snowflake", "bigquery", "databricks",
+    "mysql", "redshift", "oracle", "clickhouse", "cockroachdb", "dbt", "mssql",
+    "duckdb", "aurora", "athena", "trino", "elasticsearch", "mongodb",
+}
+
+def resolve_connection_ref(connections: List[models.DataConnection], ref: str) -> Optional[models.DataConnection]:
+    """Resolve a database reference ('SQLite Bronze Source', '@postgres', ...) to a registered connection."""
+    ref_l = ref.lower().strip().lstrip("@")
+    tokens = ref_l.split()
+    while tokens and tokens[0] in _ENGINE_WORDS:
+        tokens = tokens[1:]
+    core_ref = " ".join(tokens)
+
+    for c in connections:
+        cname = c.name.lower()
+        ctype = c.db_type.lower()
+        if ref_l == cname or ref_l == ctype:
+            return c
+        if core_ref and (core_ref in cname or core_ref in ctype):
+            return c
+    return None
+
+def extract_at_references(prompt: str) -> List[Tuple[str, Optional[str]]]:
+    """
+    Extracts database and table references from @ mentions in prompt.
+    Matches:
+      @db.schema.table -> (db, 'schema.table')
+      @db.table        -> (db, 'table')
+      @db              -> (db, None)
+      @"db name".schema.table -> ('db name', 'schema.table')
+      @"db name"."schema.table" -> ('db name', 'schema.table')
+    """
+    pattern = r'@(?:\"([^\"]+)\"|([a-zA-Z0-9_\-]+))(?:\.((?:\"[^\"]+\"|[a-zA-Z0-9_\-]+)(?:\.(?:\"[^\"]+\"|[a-zA-Z0-9_\-]+))*))?'
+    raw_matches = re.findall(pattern, prompt)
+    results = []
+    for m in raw_matches:
+        db_part = m[0] or m[1]
+        tbl_part = m[2].replace('"', '').strip() if m[2] else None
+        results.append((db_part, tbl_part))
+    return results
+
 def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) -> Dict[str, Any]:
     """
-    Local rule-based heuristic parser to translate natural language into pipeline fields.
+    Local rule-based heuristic parser to translate natural language into pipeline fields,
+    with strict validation against live database connections, tables, and column schemas.
     """
+    from app.services.schema_extractor import fetch_columns_with_types
     prompt_lower = prompt.lower()
     
-    # 1. Match connections from prompt text first (direct naming / type)
-    conn_matches = []
-    for conn in connections:
-        conn_name_lower = conn.name.lower()
-        db_type_lower = conn.db_type.lower()
-        if db_type_lower in prompt_lower or conn_name_lower in prompt_lower:
-            conn_matches.append(conn)
-            
-    source_conn = None
-    target_conn = None
+    # 1. Parse @db.table, @db.schema.table, or @db
+    at_matches = extract_at_references(prompt)
     
-    if conn_matches:
-        if len(conn_matches) == 1:
-            source_conn = conn_matches[0]
-            target_conn = conn_matches[0]
-        else:
-            positions = []
-            for conn in conn_matches:
-                pos_name = prompt_lower.find(conn.name.lower())
-                pos_type = prompt_lower.find(conn.db_type.lower())
-                pos = min(p for p in (pos_name, pos_type) if p >= 0)
-                positions.append((pos, conn))
-            positions.sort(key=lambda x: x[0])
-            source_conn = positions[0][1]
-            target_conn = positions[1][1]
+    specified_db = None
+    specified_table = None
+    target_db = None
+    target_table = None
+    if at_matches:
+        specified_db = at_matches[0][0]
+        specified_table = at_matches[0][1] if at_matches[0][1] else None
+    if len(at_matches) > 1:
+        target_db = at_matches[1][0]
+        target_table = at_matches[1][1] if at_matches[1][1] else None
+        
+    if not specified_table:
+        tbl_match = re.search(r"(?:table\s+|audit\s+on\s+)([\w\-]+(?:\.[\w\-]+)*)", prompt, re.IGNORECASE)
+        if tbl_match and tbl_match.group(1).lower() not in {"the", "a", "single", "audit"}:
+            specified_table = tbl_match.group(1)
+
+    # Natural-language "from <db> to <db>" / "source ... target ..." cross-connection phrasing
+    if not specified_db or not target_db:
+        from_to = re.search(
+            r"\b(?:from|source)\s+(?:the\s+)?([\w ._\-]+?)\s+(?:to|target)\s+(?:the\s+)?([\w ._\-]+?)(?=\s+(?:for|with|on|using|where|,|\.)|$)",
+            prompt, re.IGNORECASE
+        )
+        if from_to:
+            if not specified_db:
+                specified_db = from_to.group(1)
+            if not target_db:
+                target_db = from_to.group(2)
+
+    # "table A and B" phrasing -> second table is the comparison target
+    if not target_table:
+        pair_match = re.search(r"\btables?\s+([\w\-]+(?:\.[\w\-]+)*)\s+(?:and|&)\s+([\w\-]+(?:\.[\w\-]+)*)", prompt, re.IGNORECASE)
+        if pair_match:
+            if not specified_table:
+                specified_table = pair_match.group(1)
+            target_table = pair_match.group(2)
+
+    # Match Connection
+    matched_conn = None
+    if specified_db:
+        matched_conn = resolve_connection_ref(connections, specified_db)
+        if not matched_conn:
+            return {
+                "is_valid": False,
+                "error": f"Database connection '@{specified_db}' was not found in your registered data connections.",
+                "available_connections": [c.name for c in connections]
+            }
+    else:
+        # Check text matches for connection names or types
+        for c in connections:
+            if c.name.lower() in prompt_lower or c.db_type.lower() in prompt_lower:
+                matched_conn = c
+                break
+        if not matched_conn and connections:
+            matched_conn = connections[0]
+
+    if not matched_conn:
+        return {
+            "is_valid": False,
+            "error": "No database connections available. Please connect a database first.",
+            "available_connections": []
+        }
             
-    # 2. Extract tables
-    src_table, tgt_table, src_conn_id, tgt_conn_id = extract_tables_from_prompt(prompt, connections)
+    # Match Table in Connection
+    conn_tables = []
+    try:
+        conn_tables = fetch_tables(matched_conn.db_type, matched_conn.connection_details)
+    except Exception as e:
+        return {"is_valid": False, "error": f"Failed to connect to '{matched_conn.name}': {e}"}
+        
+    resolved_table = None
+    if specified_table:
+        s_tbl = specified_table.strip(' "\'').lower()
+        s_parts = s_tbl.split('.')
+        clean_s_tbl = s_parts[-1]
+        req_schema = s_parts[0] if len(s_parts) > 1 else None
+
+        # 1. Exact match against full table name
+        for t in conn_tables:
+            if t.lower() == s_tbl:
+                resolved_table = t
+                break
+
+        # 2. Match table name with or without schema qualification
+        if not resolved_table:
+            for t in conn_tables:
+                t_lower = t.lower()
+                t_parts = t_lower.split('.')
+                clean_t = t_parts[-1]
+                t_schema = t_parts[0] if len(t_parts) > 1 else None
+                if clean_t == clean_s_tbl:
+                    if req_schema and t_schema:
+                        if t_schema == req_schema:
+                            resolved_table = t
+                            break
+                    else:
+                        resolved_table = t
+                        break
+
+        # 3. Suffix / Substring match (e.g. orders -> public.raw_orders)
+        if not resolved_table:
+            candidates = [
+                t for t in conn_tables
+                if clean_s_tbl in t.split('.')[-1].lower() or s_tbl in t.lower()
+            ]
+            if candidates:
+                raw_cands = [c for c in candidates if 'raw_' in c]
+                resolved_table = raw_cands[0] if raw_cands else candidates[0]
+                
+        if not resolved_table:
+            return {
+                "is_valid": False,
+                "error": f"Table '{specified_table}' does not exist in database '{matched_conn.name}'.",
+                "available_tables": conn_tables[:10]
+            }
+    else:
+        resolved_table = conn_tables[0] if conn_tables else "raw_orders"
+        
+    # Fetch Real Columns
+    cols_meta = []
+    try:
+        cols_meta = fetch_columns_with_types(matched_conn.db_type, matched_conn.connection_details, resolved_table)
+    except Exception as exc:
+        logger.warning(f"Could not fetch columns for {resolved_table}: {exc}")
+    real_cols_map = {c['name'].lower(): c['name'] for c in cols_meta}
     
-    # 3. Only use table connection IDs if prompt-based connection match failed
-    if not source_conn and src_conn_id:
-        source_conn = next((c for c in connections if c.id == src_conn_id), None)
-    if not target_conn and tgt_conn_id:
-        target_conn = next((c for c in connections if c.id == tgt_conn_id), None)
-        
-    # Final default fallbacks
-    if not source_conn and connections:
-        source_conn = connections[0]
-    if not target_conn and connections:
-        target_conn = connections[1] if len(connections) > 1 else connections[0]
-        
-    # 4. Extract key columns and compare columns
+    # Validate Primary Keys
     key_columns = []
-    compare_columns = []
-    
-    extracted_cols = extract_potential_columns(prompt)
-    if extracted_cols:
-        key_candidates = [c for c in extracted_cols if "id" in c or "key" in c or "code" in c]
-        if key_candidates:
-            key_columns = [key_candidates[0]]
-            compare_columns = [c for c in extracted_cols if c != key_candidates[0]]
-        else:
-            key_columns = [extracted_cols[0]]
-            compare_columns = extracted_cols[1:]
-            
+    pk_match = re.search(r"(?:primary\s+keys?|composite\s+keys?|join\s+keys?|keys?)\s*(?:as|is|are|:)?\s*([#a-zA-Z0-9_,\s]+)", prompt, re.IGNORECASE)
+    if pk_match:
+        parts = re.split(r"(?:\band\b|[,\s+]+)", pk_match.group(1))
+        for p in parts:
+            p_clean = p.strip().lstrip('#').lower()
+            if p_clean and p_clean not in {"the", "and", "as", "is", "are", "with", "table", "columns", "column", "key", "keys", "to", "for"}:
+                if real_cols_map and p_clean not in real_cols_map:
+                    return {
+                        "is_valid": False,
+                        "error": f"Primary key column '#{p_clean}' does not exist in table '{resolved_table}'.",
+                        "available_columns": list(real_cols_map.values())
+                    }
+                key_columns.append(real_cols_map.get(p_clean, p_clean))
+                
     if not key_columns:
-        key_columns = ["customer_id"] if "customer" in prompt_lower else ["id"]
-    if not compare_columns:
-        compare_columns = ["email", "status"] if "customer" in prompt_lower else ["amount", "date"]
+        pk_candidate = [c['name'] for c in cols_meta if c['name'].lower().endswith('_id') or c['name'].lower() == 'id']
+        key_columns = [pk_candidate[0]] if pk_candidate else ([cols_meta[0]['name']] if cols_meta else ['id'])
+
+    # Explicit "join on <col>" / "joining on <col>" keys
+    join_match = re.search(r"\bjoin(?:ing|s)?\s+on\s+([#a-zA-Z0-9_]+)", prompt, re.IGNORECASE)
+    if join_match:
+        j_clean = join_match.group(1).lstrip('#').lower()
+        if real_cols_map and j_clean not in real_cols_map:
+            return {
+                "is_valid": False,
+                "error": f"Join column '#{j_clean}' does not exist in table '{resolved_table}'.",
+                "available_columns": list(real_cols_map.values())
+            }
+        j_col = real_cols_map.get(j_clean, j_clean)
+        if j_col not in key_columns:
+            key_columns.append(j_col)
         
-    # 5. Extract validation rules
+    # Parse Quality Rules
     validation_rules = []
-    if any(k in prompt_lower for k in {"row count", "rowcount", "count"}):
-        validation_rules.append({"rule_type": "row_count", "threshold": 0.0})
-    if any(k in prompt_lower for k in {"null", "not null", "missing"}):
-        validation_rules.append({"rule_type": "not_null", "columns": key_columns + compare_columns})
-    if any(k in prompt_lower for k in {"unique", "uniqueness", "duplicate"}):
-        validation_rules.append({"rule_type": "unique", "columns": key_columns})
+    
+    # 1. Uniqueness on PK
+    for k in key_columns:
+        validation_rules.append({"column": k, "rule": "unique", "value": ""})
         
-    if not validation_rules:
-        validation_rules = [{"rule_type": "row_count", "threshold": 0.0}]
+    # 2. Not Null (e.g. Ensure #customer_id is not null)
+    not_null_matches = re.findall(r"#?([a-zA-Z0-9_]+)\s+is\s+not\s+null", prompt, re.IGNORECASE)
+    for col in not_null_matches:
+        c_clean = col.strip().lstrip('#').lower()
+        if real_cols_map and c_clean not in real_cols_map:
+            return {
+                "is_valid": False,
+                "error": f"Column '#{col}' specified in NOT NULL rule does not exist in table '{resolved_table}'.",
+                "available_columns": list(real_cols_map.values())
+            }
+        col_actual = real_cols_map.get(c_clean, c_clean)
+        if not any(r.get("column") == col_actual and r.get("rule") == "not_null" for r in validation_rules):
+            validation_rules.append({"column": col_actual, "rule": "not_null", "value": ""})
+            
+    # 3. Min Value (e.g. #total_amount has min 0)
+    min_matches = re.findall(r"#?([a-zA-Z0-9_]+)\s+has\s+min\s+([0-9.]+)", prompt, re.IGNORECASE)
+    for col, min_val in min_matches:
+        c_clean = col.strip().lstrip('#').lower()
+        if real_cols_map and c_clean not in real_cols_map:
+            return {
+                "is_valid": False,
+                "error": f"Column '#{col}' specified in MIN rule does not exist in table '{resolved_table}'.",
+                "available_columns": list(real_cols_map.values())
+            }
+        col_actual = real_cols_map.get(c_clean, c_clean)
+        validation_rules.append({"column": col_actual, "rule": "min_value", "value": min_val})
         
-    # 6. Extract scheduling and flags
+    # 4. Freshness (e.g. freshness within 2h)
+    fresh_match = re.search(r"freshness\s+(?:within|<=|<)?\s*([0-9]+[mhd])", prompt, re.IGNORECASE)
+    if fresh_match:
+        f_val = fresh_match.group(1)
+        date_cols = [c['name'] for c in cols_meta if any(t in str(c.get('data_type','')).upper() for t in ('TIME', 'DATE'))]
+        if date_cols:
+            validation_rules.append({"column": date_cols[0], "rule": "freshness", "value": f_val})
+            
+    # Extract Scheduling (Strictly manual unless explicitly mentioned)
     is_scheduled = False
-    schedule_interval = "0 0 * * *"
-    if "schedule" in prompt_lower or "every" in prompt_lower or "cron" in prompt_lower or "hourly" in prompt_lower or "daily" in prompt_lower or "weekly" in prompt_lower:
+    schedule_interval = None
+    if any(k in prompt_lower for k in {"schedule", "every", "cron", "hourly", "daily", "weekly", "monthly"}):
         is_scheduled = True
+        schedule_interval = "0 0 * * *"
         if "hourly" in prompt_lower or "every hour" in prompt_lower:
             schedule_interval = "0 * * * *"
         elif "weekly" in prompt_lower:
             schedule_interval = "0 0 * * 1"
         elif "monthly" in prompt_lower:
             schedule_interval = "0 0 1 * *"
-            
-    is_incremental = "incremental" in prompt_lower or "delta" in prompt_lower
+
+    # Comparison Strategy / Validation Mode detection
+    has_target = bool(target_table) or ("@" in prompt and len(re.findall(r"@[a-zA-Z0-9_\-]+", prompt)) >= 2)
+
+    comparison_strategy = "full" if has_target else "single"
+    if any(k in prompt_lower for k in {"row count only", "rowcount only", "count only", "row count check", "quick count", "row count"}):
+        comparison_strategy = "row_count_only"
+    elif any(k in prompt_lower for k in {"schema only", "schema validation only", "schema drift only", "structure only", "schema validation", "schema drift"}):
+        comparison_strategy = "schema_only"
+    elif any(k in prompt_lower for k in {"aggregate only", "aggregates only", "aggregate comparison", "aggregate profiler", "aggregates"}):
+        comparison_strategy = "aggregate_only"
+    elif any(k in prompt_lower for k in {"full row diff", "row diff only", "row-level diff"}):
+        comparison_strategy = "full_row_diff"
+    elif any(k in prompt_lower for k in {"full comparison", "full reconcile", "full reconciliation", "full data comparison"}):
+        comparison_strategy = "full"
+    elif not has_target:
+        comparison_strategy = "single"
+
+    validation_mode = "single" if comparison_strategy == "single" else "cross"
+
+    # Resolve the second (target) connection + table for comparison scenarios.
+    target_conn_id = matched_conn.id
+    target_table_resolved = resolved_table
+    if validation_mode == "cross" and target_db:
+        target_conn = resolve_connection_ref(connections, target_db)
+        if target_conn is None:
+            return {
+                "is_valid": False,
+                "error": f"Database connection '@{target_db}' was not found in your registered data connections.",
+                "available_connections": [c.name for c in connections]
+            }
+        target_conn_id = target_conn.id
+
+        if target_table:
+            tgt_conn_tables = []
+            try:
+                tgt_conn_tables = fetch_tables(target_conn.db_type, target_conn.connection_details)
+            except Exception as exc:
+                return {"is_valid": False, "error": f"Failed to connect to '{target_conn.name}': {exc}"}
+
+            s_tbl = target_table.strip(' "\'').lower()
+            s_parts = s_tbl.split('.')
+            clean_s_tbl = s_parts[-1]
+            req_schema = s_parts[0] if len(s_parts) > 1 else None
+
+            # 1. Exact match against full table name
+            for t in tgt_conn_tables:
+                if t.lower() == s_tbl:
+                    target_table_resolved = t
+                    break
+
+            # 2. Match table name with or without schema qualification
+            if not target_table_resolved or target_table_resolved == resolved_table:
+                for t in tgt_conn_tables:
+                    t_lower = t.lower()
+                    t_parts = t_lower.split('.')
+                    clean_t = t_parts[-1]
+                    t_schema = t_parts[0] if len(t_parts) > 1 else None
+                    if clean_t == clean_s_tbl and t != resolved_table:
+                        if req_schema and t_schema:
+                            if t_schema == req_schema:
+                                target_table_resolved = t
+                                break
+                        else:
+                            target_table_resolved = t
+                            break
+
+            # 3. Suffix / Substring match
+            if not target_table_resolved or target_table_resolved == resolved_table:
+                cands = [
+                    t for t in tgt_conn_tables
+                    if (clean_s_tbl in t.split('.')[-1].lower() or s_tbl in t.lower()) and t != resolved_table
+                ]
+                target_table_resolved = cands[0] if cands else None
+            if not target_table_resolved:
+                return {
+                    "is_valid": False,
+                    "error": f"Table '{target_table}' does not exist in database '{target_conn.name}'.",
+                    "available_tables": tgt_conn_tables[:10]
+                }
+
+        if target_table_resolved == resolved_table and matched_conn.id == target_conn_id:
+            validation_mode = "single"
+            comparison_strategy = "single"
+
+    strategy_title_prefix = {
+        "single": "Data Quality Audit",
+        "full": "Full Reconciliation",
+        "row_count_only": "Row Count Audit",
+        "schema_only": "Schema Validation",
+        "aggregate_only": "Aggregate Profiler",
+        "full_row_diff": "Full Row Diff"
+    }.get(comparison_strategy, "Reconciliation")
+
+    target_conn = next((c for c in connections if c.id == target_conn_id), matched_conn)
+    src_short = resolved_table
+    tgt_short = target_table_resolved.split('.')[-1]
+    name = f"{strategy_title_prefix} — {src_short} ({'+'.join(key_columns)})" if validation_mode == "single" else f"{strategy_title_prefix} — {src_short} vs {tgt_short}"
+
+    # Incremental / watermark detection (delta, incremental, CDC, watermark)
+    is_incremental = any(k in prompt_lower for k in ("incremental", "delta", "cdc", "watermark"))
     watermark_column = None
     if is_incremental:
-        date_cols = [c for c in key_columns + compare_columns if "date" in c or "time" in c or "created" in c or "updated" in c]
-        watermark_column = date_cols[0] if date_cols else "date"
-        
-    name = f"NLP Pipeline: {src_table} to {tgt_table}"
-    description = f"Auto-generated from prompt: \"{prompt}\""
-    
+        wm_match = re.search(r"watermark\s+(?:column\s+|on\s+|:)?\s*([a-zA-Z0-9_]+)", prompt, re.IGNORECASE)
+        if wm_match and real_cols_map and wm_match.group(1).lower() in real_cols_map:
+            watermark_column = real_cols_map[wm_match.group(1).lower()]
+        else:
+            date_cols = [c['name'] for c in cols_meta if any(t in str(c.get('data_type', '')).upper() for t in ('TIME', 'DATE'))]
+            if date_cols:
+                watermark_column = date_cols[0]
+
     return {
+        "is_valid": True,
         "name": name,
-        "description": description,
-        "source_conn_id": source_conn.id if source_conn else 1,
-        "target_conn_id": target_conn.id if target_conn else 2,
-        "source_table": src_table,
-        "target_table": tgt_table,
+        "description": f"Automated {strategy_title_prefix.lower()} for {resolved_table} on {matched_conn.name}",
+        "source_conn_id": matched_conn.id,
+        "target_conn_id": target_conn_id,
+        "source_table": resolved_table,
+        "target_table": target_table_resolved,
         "key_columns": key_columns,
-        "compare_columns": compare_columns,
+        "compare_columns": [c['name'] for c in cols_meta if c['name'] not in key_columns],
         "is_scheduled": is_scheduled,
-        "schedule_interval": schedule_interval,
+        "schedule_interval": schedule_interval if is_scheduled else None,
         "validation_rules": validation_rules,
         "is_incremental": is_incremental,
-        "watermark_column": watermark_column if is_incremental else None,
-        "checksum_mode": "checksum" in prompt_lower or "fast" in prompt_lower
+        "watermark_column": watermark_column,
+        "checksum_mode": False,
+        "validation_mode": validation_mode,
+        "comparison_strategy": comparison_strategy
     }
 
 def suggest_pipeline_from_nlp(
@@ -234,22 +530,15 @@ def suggest_pipeline_from_nlp(
     ).all()
     
     rule_suggestion = run_rule_based_nlp(prompt, connections)
-    
-    llm_provider = provider or settings.LLM_PROVIDER
-    if not llm_provider or llm_provider.lower() == "none" or settings.OPENAI_API_KEY == "NA" and llm_provider.lower() == "openai":
-        logger.info("Using local rule-based parsing for NLP Pipeline creation (LLM skipped/unconfigured).")
+    if rule_suggestion.get("is_valid") is False:
+        logger.info(f"Schema validation failed in rule_based_nlp: {rule_suggestion.get('error')}")
         return rule_suggestion
-
-    # Fetch provider configurations from database
-    api_key, model_name, custom_url = None, None, None
-    db_cfg = db.query(models.LLMProviderConfig).filter(
-        models.LLMProviderConfig.tenant_id == tenant_id,
-        models.LLMProviderConfig.provider_key == llm_provider.lower()
-    ).first()
-    if db_cfg and db_cfg.enabled:
-        api_key = db_cfg.api_key
-        model_name = db_cfg.model
-        custom_url = db_cfg.custom_url
+    
+    # Resolve tenant's active LLM configuration (default or requested)
+    llm_provider, api_key, model_name, custom_url = resolve_tenant_llm_config(db, tenant_id, provider)
+    if not llm_provider or llm_provider.lower() == "none":
+        logger.info("Using local rule-based parsing for NLP Pipeline creation (LLM unconfigured).")
+        return rule_suggestion
         
     try:
         logger.info(f"Triggering CrewAI NLP Pipeline Creation (Provider: {llm_provider})...")
@@ -287,7 +576,7 @@ def suggest_pipeline_from_nlp(
                 "2. Extract the source and target table names mentioned.\n"
                 "3. Extract the join keys and columns to compare. Ensure they are arrays of strings.\n"
                 "4. Identify any validation rules requested (e.g. row count mismatch check, null check, uniqueness).\n"
-                "5. Determine if it is scheduled and parse the schedule interval (cron expression).\n"
+                "5. Determine if scheduling was explicitly requested. If the user prompt did NOT explicitly ask or mention a recurring schedule/frequency/cron, set \"is_scheduled\": false and \"schedule_interval\": null.\n"
                 "6. Suggest a concise, descriptive name and brief description.\n\n"
                 "Output your response strictly as a raw JSON object with NO surrounding chat or markdown code block delimiters. "
                 "Format requirement:\n"
@@ -300,8 +589,8 @@ def suggest_pipeline_from_nlp(
                 "  \"target_table\": \"GOLD_TABLE\",\n"
                 "  \"key_columns\": [\"id\"],\n"
                 "  \"compare_columns\": [\"col1\", \"col2\"],\n"
-                "  \"is_scheduled\": true,\n"
-                "  \"schedule_interval\": \"0 0 * * *\",\n"
+                "  \"is_scheduled\": false,\n"
+                "  \"schedule_interval\": null,\n"
                 "  \"validation_rules\": [\n"
                 "    {\"rule_type\": \"row_count\", \"threshold\": 0.0},\n"
                 "    {\"rule_type\": \"not_null\", \"columns\": [\"id\"]}\n"
@@ -394,46 +683,58 @@ def diagnose_root_cause(db: Session, job_id: int, provider: Optional[str] = None
         f"Validation Anomalies:\n" + "\n".join(f"- {a}" for a in anomalies)
     )
     
-    llm_provider = provider or settings.LLM_PROVIDER
-    if not llm_provider or llm_provider.lower() == "none" or settings.OPENAI_API_KEY == "NA" and llm_provider.lower() == "openai":
+    # Resolve tenant's active LLM configuration (default or requested)
+    llm_provider, api_key, model_name, custom_url = resolve_tenant_llm_config(db, tenant_id, provider)
+    if not llm_provider or llm_provider.lower() == "none":
         return f"### AI Diagnostic Report (Fallback)\n\nAnomalies:\n" + "\n".join(f"- {a}" for a in anomalies) + f"\n\nLineage Context:\n{context_prompt}"
 
-    # Fetch provider configurations from database
-    api_key, model_name, custom_url = None, None, None
-    db_cfg = db.query(models.LLMProviderConfig).filter(
-        models.LLMProviderConfig.tenant_id == tenant_id,
-        models.LLMProviderConfig.provider_key == llm_provider.lower()
-    ).first()
-    if db_cfg and db_cfg.enabled:
-        api_key = db_cfg.api_key
-        model_name = db_cfg.model
-        custom_url = db_cfg.custom_url
-        
     try:
-        model = get_llm(llm_provider, api_key, model_name, custom_url)
-        agent = Agent(
-            role="ETL Root Cause Analyst",
-            goal="Analyze anomalies, lineage pathways, and recent configuration changes to identify the exact cause of ETL validation failure.",
-            backstory="You are a senior data engineer specializing in ETL debugging, data drift analysis, and root cause diagnostics.",
-            verbose=False,
-            allow_delegation=False,
-            llm=model
-        )
-        task = Task(
-            description=(
-                f"Analyze the following ETL validation failure and generate a concise root cause analysis report.\n\n"
-                f"Context Details:\n{context_prompt}\n\n"
-                "Report Structure:\n"
-                "1. Summary of findings\n"
-                "2. Probable root cause (highlighting if configuration changes or upstream/parent pipeline failures contributed)\n"
-                "3. Step-by-step remediation actions"
-            ),
-            expected_output="A markdown-formatted root cause analysis report.",
-            agent=agent
-        )
-        crew = Crew(agents=[agent], tasks=[task], process=Process.sequential, verbose=False)
-        analysis = crew.kickoff()
-        return str(analysis).strip()
+        if HAS_CREWAI and Agent and Task:
+            model = get_llm(llm_provider, api_key, model_name, custom_url)
+            agent = Agent(
+                role="ETL Root Cause Analyst",
+                goal="Analyze anomalies, lineage pathways, and recent configuration changes to identify the exact cause of ETL validation failure.",
+                backstory="You are a senior data engineer specializing in ETL debugging, data drift analysis, and root cause diagnostics.",
+                verbose=False,
+                allow_delegation=False,
+                llm=model
+            )
+            task = Task(
+                description=(
+                    f"Analyze the following ETL validation failure and generate a concise root cause analysis report.\n\n"
+                    f"Context Details:\n{context_prompt}\n\n"
+                    "Report Structure:\n"
+                    "1. Summary of findings\n"
+                    "2. Probable root cause (highlighting if configuration changes or upstream/parent pipeline failures contributed)\n"
+                    "3. Step-by-step remediation actions"
+                ),
+                expected_output="A markdown-formatted root cause analysis report.",
+                agent=agent
+            )
+            crew = Crew(
+                agents=[agent],
+                tasks=[task],
+                process=Process.sequential,
+                verbose=False
+            )
+            report = crew.kickoff()
+            return str(report)
+        else:
+            return call_llm(
+                provider_key=llm_provider,
+                prompt=(
+                    f"Analyze the following ETL validation failure and generate a concise root cause analysis report.\n\n"
+                    f"Context Details:\n{context_prompt}\n\n"
+                    "Report Structure:\n"
+                    "1. Summary of findings\n"
+                    "2. Probable root cause\n"
+                    "3. Step-by-step remediation actions"
+                ),
+                api_key=api_key,
+                model_name=model_name,
+                custom_url=custom_url,
+                system_prompt="You are a senior data engineer specializing in ETL debugging, data drift analysis, and root cause diagnostics."
+            )
     except Exception as e:
         return f"### AI Diagnostic Report (Fallback - Error: {str(e)})\n\nAnomalies:\n" + "\n".join(f"- {a}" for a in anomalies)
 

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback, lazy, Suspense, useRef } from 'react';
 import {
-  LayoutDashboard, MessageSquare, Database,
+  LayoutDashboard,
   LogOut, Layers, Activity, Search, Menu, X,
   ChevronDown, HelpCircle, BookOpen,
   ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info,
-  Keyboard, Bell, KeyRound
+  Bell, Boxes, Sparkles, Compass, Calculator, Brain
 } from 'lucide-react';
+import { GuidedDemoTour } from './components/GuidedDemoTour';
 import { Login } from './components/Login';
 import { FirstBootWizard } from './components/FirstBootWizard';
 import DequaLogo from './components/DequaLogo';
@@ -13,7 +14,11 @@ import { apiService, EnvironmentConfig, DEFAULT_ENVIRONMENTS, apiOrigin } from '
 import { ConfirmModal } from './components/ConfirmModal';
 import { ToastContainer } from './components/ToastContainer';
 import { toast } from './utils/toast';
-import { useTranslation } from 'react-i18next';
+import { trackAnalytics } from './utils/featureFlags';
+import { PersonaSwitcher } from './components/PersonaSwitcher';
+import { InteractiveTourGuide } from './components/InteractiveTourGuide';
+import { OmniPresentAIDrawer } from './components/OmniPresentAIDrawer';
+import { PilotFeedbackDrawer } from './components/PilotFeedbackDrawer';
 
 // Helper to retry dynamic imports (chunk loading) if they fail (e.g. during deployments/rebuilds)
 function retryImport(fn: () => Promise<any>, retriesLeft = 3, interval = 1000): Promise<any> {
@@ -36,24 +41,29 @@ const lazyWithRetry = (componentImport: () => Promise<any>) => {
   return lazy(() => retryImport(componentImport, 3, 1000));
 };
 
+const AdoptionAnalyticsDashboard = lazyWithRetry(() => import('./components/AdoptionAnalyticsDashboard').then(m => ({ default: m.AdoptionAnalyticsDashboard })));
+const EnterpriseAuditLogs = lazyWithRetry(() => import('./components/EnterpriseAuditLogs').then(m => ({ default: m.EnterpriseAuditLogs })));
+const TenantHealthScorecard = lazyWithRetry(() => import('./components/TenantHealthScorecard').then(m => ({ default: m.TenantHealthScorecard })));
+const QualityStudio = lazyWithRetry(() => import('./components/QualityStudio').then(m => ({ default: m.QualityStudio })));
+const ExecutiveDataTrustCenter = lazyWithRetry(() => import('./components/ExecutiveDataTrustCenter').then(m => ({ default: m.ExecutiveDataTrustCenter })));
+const UnifiedLineageStudio = lazyWithRetry(() => import('./components/UnifiedLineageStudio').then(m => ({ default: m.UnifiedLineageStudio })));
+const GovernanceContractsStudio = lazyWithRetry(() => import('./components/GovernanceContractsStudio').then(m => ({ default: m.GovernanceContractsStudio })));
+
 // Tab pages are code-split so the initial bundle only ships the app shell —
 // each page's chunk is downloaded the first time the user opens it.
 const Dashboard = lazyWithRetry(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
 const AIChatPlayground = lazyWithRetry(() => import('./components/AIChatPlayground').then(m => ({ default: m.AIChatPlayground })));
-const PipelineWizard = lazyWithRetry(() => import('./components/PipelineWizard').then(m => ({ default: m.PipelineWizard })));
 const UserManagement = lazyWithRetry(() => import('./components/UserManagement').then(m => ({ default: m.UserManagement })));
 const DataConnections = lazyWithRetry(() => import('./components/DataConnections').then(m => ({ default: m.DataConnections })));
 const AlertSettings = lazyWithRetry(() => import('./components/AlertSettings').then(m => ({ default: m.AlertSettings })));
 const SystemHealth = lazyWithRetry(() => import('./components/SystemHealth').then(m => ({ default: m.SystemHealth })));
 const LicenseSettings = lazyWithRetry(() => import('./components/LicenseSettings').then(m => ({ default: m.LicenseSettings })));
-const DataLineage = lazyWithRetry(() => import('./components/DataLineage').then(m => ({ default: m.DataLineage })));
 const GlobalSearch = lazyWithRetry(() => import('./components/GlobalSearch').then(m => ({ default: m.GlobalSearch })));
 const OnboardingWizard = lazyWithRetry(() => import('./components/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })));
 const ScheduledReports = lazyWithRetry(() => import('./components/ScheduledReports').then(m => ({ default: m.ScheduledReports })));
 const ValidationHistory = lazyWithRetry(() => import('./components/ValidationHistory').then(m => ({ default: m.ValidationHistory })));
 const Documentation = lazyWithRetry(() => import('./components/Documentation').then(m => ({ default: m.Documentation })));
 const CustomAgentBuilder = lazyWithRetry(() => import('./components/CustomAgentBuilder').then(m => ({ default: m.CustomAgentBuilder })));
-const MultiplayerCursors = lazyWithRetry(() => import('./components/MultiplayerCursors').then(m => ({ default: m.MultiplayerCursors })));
 const FloatingChatWidget = lazyWithRetry(() => import('./components/FloatingChatWidget').then(m => ({ default: m.FloatingChatWidget })));
 const LLMProviderSettings = lazyWithRetry(() => import('./components/LLMProviderSettings').then(m => ({ default: m.LLMProviderSettings })));
 const TicketIntegrationSettings = lazyWithRetry(() => import('./components/TicketIntegrationSettings').then(m => ({ default: m.TicketIntegrationSettings })));
@@ -62,14 +72,41 @@ const IncidentBoard = lazyWithRetry(() => import('./components/IncidentBoard').t
 const StatusPage = lazyWithRetry(() => import('./components/StatusPage').then(m => ({ default: m.StatusPage })));
 const DataCatalog = lazyWithRetry(() => import('./components/DataCatalog').then(m => ({ default: m.DataCatalog })));
 const AIDataTesting = lazyWithRetry(() => import('./components/AIDataTesting').then(m => ({ default: m.AIDataTesting })));
+const ModelEvaluation = lazyWithRetry(() => import('./components/ModelEvaluation').then(m => ({ default: m.ModelEvaluation })));
 const ValidationMarketplace = lazyWithRetry(() => import('./components/ValidationMarketplace'));
 const TrendValidation = lazyWithRetry(() => import('./components/TrendValidation'));
 const MetricsObservability = lazyWithRetry(() => import('./components/MetricsObservability').then(m => ({ default: m.MetricsObservability })));
 const GitOpsPanel = lazyWithRetry(() => import('./components/GitOpsPanel').then(m => ({ default: m.GitOpsPanel })));
-const SqlScratchpad = lazyWithRetry(() => import('./components/SqlScratchpad').then(m => ({ default: m.SqlScratchpad })));
+const SQLStudio = lazyWithRetry(() => import('./components/SQLStudio').then(m => ({ default: m.SQLStudio })));
 const BillingSettings = lazyWithRetry(() => import('./components/BillingSettings').then(m => ({ default: m.BillingSettings })));
 const DeveloperPortal = lazyWithRetry(() => import('./components/DeveloperPortal').then(m => ({ default: m.DeveloperPortal })));
 const BIValidationPanel = lazyWithRetry(() => import('./components/BIValidationPanel'));
+const CDCConnectorManager = lazyWithRetry(() => import('./components/CDCConnectorManager').then(m => ({ default: m.CDCConnectorManager })));
+const ReverseEtlManager = lazyWithRetry(() => import('./components/ReverseEtlManager').then(m => ({ default: m.ReverseEtlManager })));
+const OrchestrationManager = lazyWithRetry(() => import('./components/OrchestrationManager').then(m => ({ default: m.OrchestrationManager })));
+const FinOpsCostManager = lazyWithRetry(() => import('./components/FinOpsCostManager').then(m => ({ default: m.FinOpsCostManager })));
+const TabularDataDiff = lazyWithRetry(() => import('./components/TabularDataDiff').then(m => ({ default: m.TabularDataDiff })));
+const SyntheticDataStudio = lazyWithRetry(() => import('./components/SyntheticDataStudio').then(m => ({ default: m.SyntheticDataStudio })));
+const PIIGovernanceStudio = lazyWithRetry(() => import('./components/PIIGovernanceStudio').then(m => ({ default: m.PIIGovernanceStudio })));
+const LakehouseInspector = lazyWithRetry(() => import('./components/LakehouseInspector').then(m => ({ default: m.LakehouseInspector })));
+const CICDQualityGate = lazyWithRetry(() => import('./components/CICDQualityGate').then(m => ({ default: m.CICDQualityGate })));
+const StreamingDLQManager = lazyWithRetry(() => import('./components/StreamingDLQManager').then(m => ({ default: m.StreamingDLQManager })));
+const VectorRAGInspector = lazyWithRetry(() => import('./components/VectorRAGInspector').then(m => ({ default: m.VectorRAGInspector })));
+const AutonomousSelfHealing = lazyWithRetry(() => import('./components/AutonomousSelfHealing').then(m => ({ default: m.AutonomousSelfHealing })));
+const DataSLAScorecard = lazyWithRetry(() => import('./components/DataSLAScorecard').then(m => ({ default: m.DataSLAScorecard })));
+const ABACSecurityStudio = lazyWithRetry(() => import('./components/ABACSecurityStudio').then(m => ({ default: m.ABACSecurityStudio })));
+const DataMeshStudio = lazyWithRetry(() => import('./components/DataMeshStudio').then(m => ({ default: m.DataMeshStudio })));
+const AnomalyRCASuite = lazyWithRetry(() => import('./components/AnomalyRCASuite').then(m => ({ default: m.AnomalyRCASuite })));
+
+
+
+
+
+
+
+
+
+
 
 
 const TabFallback = () => (
@@ -130,10 +167,14 @@ class TabErrorBoundary extends React.Component<
 }
 
 type Tab =
-  | 'dashboard' | 'history' | 'playground' | 'pipelines'
+  | 'dashboard' | 'history' | 'playground' | 'pipelines' | 'copilot-studio'
   | 'management' | 'connections' | 'alerts' | 'health'
   | 'lineage' | 'reports' | 'docs' | 'agents' | 'incidents' | 'catalog' | 'testing' | 'trends' | 'marketplace'
-  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad' | 'bi-validation' | 'ticket-integrations';
+  | 'llm-config' | 'license' | 'billing' | 'metrics' | 'developer' | 'gitops' | 'scratchpad' | 'bi-validation' | 'ticket-integrations'
+  | 'cdc' | 'schema-registry' | 'data-contracts' | 'reverse-etl' | 'orchestration' | 'finops' | 'data-diff' | 'synthetic-data' | 'pii-governance' | 'lakehouse' | 'cicd-gate' | 'column-lineage' | 'streaming'
+  | 'vector-rag' | 'self-healing' | 'visual-canvas' | 'data-sla'
+  | 'model-eval'
+  | 'access-control' | 'data-mesh' | 'query-federation' | 'anomaly-rca' | 'adoption-analytics' | 'audit-logs' | 'tenant-health';
 
 /* ─── Workflow Hubs ───────────────────────────────────────────────────────────
    The sidebar is organized by user journey (connect → build → run → monitor →
@@ -150,35 +191,103 @@ interface Hub {
 }
 
 const HUBS: Hub[] = [
-  { key: 'home', icon: LayoutDashboard, label: 'Home', description: 'Overview, KPIs and recent activity', tabs: ['dashboard'], tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400' },
-  { key: 'connections', icon: Database, label: 'Connections', description: 'Manage database connections and local datasets', tabs: ['connections', 'scratchpad'], tint: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400' },
-  { key: 'pipelines', icon: Layers, label: 'Pipelines', description: 'Build, schedule and review validation runs', tabs: ['pipelines', 'history', 'gitops'], tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400' },
-  { key: 'monitor', icon: Activity, label: 'Monitor', description: 'Incidents and system health — is anything wrong right now?', tabs: ['metrics', 'incidents', 'trends', 'health', 'bi-validation'], tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' },
-  { key: 'explorer', icon: BookOpen, label: 'Data Explorer', description: 'What data do we have and where does it flow?', tabs: ['catalog', 'lineage'], tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400' },
-  { key: 'ai', icon: MessageSquare, label: 'AI Assistant', description: 'AI chat, data testing tools and custom agents', tabs: ['playground', 'testing', 'marketplace', 'agents'], tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400' },
-  { key: 'settings', icon: Settings, label: 'Settings', description: 'Notifications, reports, users, and license', tabs: ['management', 'alerts', 'reports', 'llm-config', 'ticket-integrations', 'developer', 'license', 'billing'], tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
+  {
+    key: 'home',
+    icon: LayoutDashboard,
+    label: 'Home',
+    description: 'Executive overview, KPIs, and recent activity',
+    tabs: ['dashboard', 'adoption-analytics', 'reports'],
+    tint: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400'
+  },
+  {
+    key: 'quality',
+    icon: Layers,
+    label: 'Quality Studio',
+    description: 'Build, validate, observe, and deploy data validation pipelines',
+    tabs: ['copilot-studio', 'pipelines', 'self-healing', 'visual-canvas', 'data-diff', 'cicd-gate', 'history', 'gitops'],
+    tint: 'bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400'
+  },
+  {
+    key: 'observability',
+    icon: Activity,
+    label: 'Observability',
+    description: 'Incidents, Anomaly RCA, Data SLAs, FinOps spend, and BI validation',
+    tabs: ['incidents', 'metrics', 'tenant-health', 'anomaly-rca', 'data-sla', 'finops', 'trends', 'health', 'bi-validation'],
+    tint: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400'
+  },
+  {
+    key: 'intelligence',
+    icon: BookOpen,
+    label: 'Data Intelligence',
+    description: 'Data catalog, mesh domains, column lineage, schema registry, and contracts',
+    tabs: ['catalog', 'data-mesh', 'pii-governance', 'lineage', 'schema-registry', 'data-contracts'],
+    tint: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400'
+  },
+  {
+    key: 'platform',
+    icon: Boxes,
+    label: 'Data Platform',
+    description: 'Connections, SQL Studio, CDC streaming, orchestration, and Reverse ETL',
+    tabs: ['connections', 'query-federation', 'scratchpad', 'cdc', 'streaming', 'orchestration', 'lakehouse', 'reverse-etl'],
+    tint: 'bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400'
+  },
+  {
+    key: 'ai',
+    icon: Brain,
+    label: 'AI Engineering Hub',
+    description: 'Build, benchmark, and govern custom AI models, agent personas, RAG pipelines, and synthetic data',
+    tabs: ['agents', 'model-eval', 'vector-rag', 'synthetic-data', 'testing', 'playground', 'marketplace'],
+    tint: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400'
+  },
+  {
+    key: 'settings',
+    icon: Settings,
+    label: 'Settings',
+    description: 'Documentation, ABAC access control, notifications, users, and license',
+    tabs: ['docs', 'audit-logs', 'access-control', 'management', 'alerts', 'llm-config', 'ticket-integrations', 'developer', 'license', 'billing'],
+    tint: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+  },
 ];
 
 /* Short labels for the sub-tab bar inside a hub */
 const TAB_LABELS: Record<Tab, string> = {
   dashboard: 'Overview',
+  'adoption-analytics': 'Product Adoption',
+  'audit-logs': 'Audit Logs',
+  'tenant-health': 'Tenant Health',
+  'copilot-studio': 'Pipeline Copilot',
   pipelines: 'Pipelines',
+  'self-healing': 'Self-Healing',
+  'visual-canvas': 'Visual Canvas',
+  'data-diff': 'Data Diff',
+  'cicd-gate': 'CI/CD Gate',
   history: 'All Runs',
   gitops: 'Git Versioning',
   connections: 'Connections',
-  scratchpad: 'SQL Scratchpad',
+  'query-federation': 'Virtual Warehouse (DuckDB)',
+  scratchpad: 'SQL Studio (Pushdown)',
   incidents: 'Incidents',
+  finops: 'FinOps Cost',
+  'data-sla': 'Data SLA',
+  'anomaly-rca': 'Anomaly RCA',
   health: 'System Health',
   trends: 'Trend Validation',
   'bi-validation': 'BI & Viz Validation',
   metrics: 'Observability Intelligence',
   catalog: 'Catalog',
-  lineage: 'Lineage',
-  playground: 'Chat',
+  'data-mesh': 'Data Mesh',
+  'pii-governance': 'PII Privacy',
+  lineage: 'Unified Lineage',
+  'column-lineage': 'Column Lineage',
+  playground: 'Prompt Lab',
+  'vector-rag': 'Vector & RAG',
+  'synthetic-data': 'Synthetic & Chaos',
   testing: 'Data Testing',
+  'model-eval': 'Model Validation',
   agents: 'Custom Agents',
   alerts: 'Notifications',
   reports: 'Scheduled Reports',
+  'access-control': 'Access Control',
   management: 'Users',
   'llm-config': 'AI Providers',
   'ticket-integrations': 'Ticketing',
@@ -187,41 +296,73 @@ const TAB_LABELS: Record<Tab, string> = {
   marketplace: 'Marketplace',
   billing: 'Billing',
   developer: 'Developer Portal',
+  streaming: 'Streaming & DLQ',
+  lakehouse: 'Lakehouse Tables',
+  cdc: 'CDC Connectors',
+  'schema-registry': 'Schema Registry',
+  'data-contracts': 'Data Contracts',
+  'reverse-etl': 'Reverse ETL',
+  orchestration: 'Orchestration',
 };
 
 const PAGE_TITLES: Record<Tab, { title: string; subtitle: string }> = {
   dashboard: { title: 'Reconciliation Dashboard', subtitle: 'Real-time insights and execution history' },
+  'copilot-studio': { title: 'Autonomous Pipeline Copilot', subtitle: 'Continuous Data Guard — AI-assisted reconciliation, smart column mapping, and live DAG simulation' },
   history: { title: 'Validation Runs', subtitle: 'Assertion logs and execution history' },
   gitops: { title: 'GitOps Pipeline Versioning', subtitle: 'Track and sync pipeline configurations via Git' },
-  scratchpad: { title: 'SQL Scratchpad Playground', subtitle: 'Execute custom SQL queries and test assertions on database connections' },
-  playground: { title: 'AI Studio', subtitle: 'Generate test scripts with AI assistance' },
+  scratchpad: { title: 'SQL Studio — Database Pushdown', subtitle: 'Execute native SQL queries, inspect table schemas, and test assertions on database connections' },
+  playground: { title: 'AI Prompt Lab & Testbed', subtitle: 'Author, test, and debug prompt templates and multi-turn system instructions with database context' },
   connections: { title: 'Connections', subtitle: 'Manage database connections and local datasets' },
+  'query-federation': { title: 'SQL Studio — Virtual Warehouse (DuckDB)', subtitle: 'Execute zero-copy cross-source SQL queries joining PostgreSQL, Snowflake, Apache Iceberg, and Kafka streams' },
   pipelines: { title: 'Validation Pipelines', subtitle: 'Configure and schedule validation workflows' },
+  'self-healing': { title: 'Autonomous Self-Healing & Auto-Fix Engine', subtitle: 'AI synthesizes idempotent SQL patches to cleanse corrupted rows, backfill nulls, and fix quarantined records with 1-click rollback' },
+  'visual-canvas': { title: 'Interactive Visual Pipeline Canvas', subtitle: 'Drag-and-drop interactive DAG canvas connecting sources, transformations, validation quality gates, and target warehouses' },
+  'data-diff': { title: 'Interactive Tabular Data Diff Explorer', subtitle: 'Visual Git-like cell-level comparison between Source and Target datasets with mutation tracking' },
+  'cicd-gate': { title: 'CI/CD Quality Gate & GitHub PR Bot', subtitle: 'Automate pre-merge data quality verification, detect contract violations in dbt/SQL PRs, and post review comments' },
   management: { title: 'User Management', subtitle: 'Manage team members and access control' },
+  'access-control': { title: 'Enterprise ABAC & Dynamic Data Masking', subtitle: 'Attribute-Based Access Control, Row-Level Security (RLS), and Column-Level Masking (CLS)' },
   alerts: { title: 'Alerts & Webhooks', subtitle: 'Configure notifications and alert channels' },
   health: { title: 'System Health', subtitle: 'Infrastructure and service monitoring' },
   trends: { title: 'Trend Validation', subtitle: 'Monitor row count trends and configure alerts' },
   'bi-validation': { title: 'BI & Data Visualization Validation', subtitle: 'Reconcile BI dashboard metrics against data warehouse baselines & visualize series diffs' },
   metrics: { title: 'Observability Intelligence', subtitle: 'Global Data Quality Score, SRE metrics, business impact, and forecasts' },
-  lineage: { title: 'Data Lineage', subtitle: 'Visualize data provenance and transformations' },
+  'data-sla': { title: 'Data SLA & Freshness Scorecard', subtitle: 'Monitor Data Downtime, Mean Time to Resolution (MTTR), freshness lag thresholds, and contract breaches' },
+  'anomaly-rca': { title: 'Multi-Dimensional Anomaly RCA & Telemetry Graph', subtitle: 'Isolate contributing dimension combinations (App version, OS, Region) and correlate Git/Schema events with failure bursts' },
+  finops: { title: 'FinOps & Warehouse Cost Optimizer', subtitle: 'Real-time compute credits, TB scanned, query cost anomalies, and AI cost-reduction recommendations' },
+  lineage: { title: 'Unified Lineage Studio', subtitle: 'Interactive dataset DAG, cross-database pipeline flows, and downstream column mutation blast radius simulator' },
+  'column-lineage': { title: 'Column Lineage & Blast Radius Simulator', subtitle: 'Trace column-to-column provenance and calculate downstream operational blast radius before modifying schemas' },
   reports: { title: 'Scheduled Reports', subtitle: 'Automate report delivery via email' },
   docs: { title: 'Documentation', subtitle: 'Guides, references, and help resources' },
-  agents: { title: 'Custom AI Agents', subtitle: 'Define and manage custom AI agent personas' },
+  agents: { title: 'Custom AI Agents Studio', subtitle: 'Define, configure, and orchestrate autonomous AI personas and toolchains' },
   incidents: { title: 'Incident Triage Board', subtitle: 'Manage, assign, and resolve pipeline anomalies' },
   catalog: { title: 'Global Data Catalog', subtitle: 'Search corporate glossary, mapped schemas, and compliance tags' },
-  testing: { title: 'AI Data Testing', subtitle: 'Profile tables, generate tests, detect drift, and triage mismatches with AI' },
+  'data-mesh': { title: 'Automated Data Mesh & Domain Governance', subtitle: 'Federated domain ownership, self-serve data product publishing, and consumer contracts' },
+  'pii-governance': { title: 'AI PII & Sensitive Data Governance Studio', subtitle: 'Automated discovery of GDPR/HIPAA sensitive fields, column-level masking policy enforcement, and audit reports' },
+  'vector-rag': { title: 'Vector DB & RAG Quality Inspector', subtitle: 'Audit vector embedding drift, orphan chunks, semantic retrieval relevance (MRR/NDCG), and LLM hallucination guardrails' },
+  'synthetic-data': { title: 'AI Synthetic Test Data & Chaos Studio', subtitle: 'Generate referentially integral mock datasets and inject controlled anomalies to stress-test pipelines' },
+  testing: { title: 'AI Data Testing & Profiler', subtitle: 'Profile tables, auto-generate assertion rules, detect schema drift, and triage mismatches with AI' },
+  'model-eval': { title: 'LLM Benchmark & Model Evaluation', subtitle: 'Compare accuracy, latency, token costs, and hallucinations across LLMs' },
   marketplace: { title: 'Validation Marketplace', subtitle: 'Apply industry-curated validation rule packs in one click' },
   'llm-config': { title: 'AI Provider Settings', subtitle: 'Configure LLM providers, API keys, and default models' },
   'ticket-integrations': { title: 'Ticketing Integrations', subtitle: 'Connect Jira, Azure DevOps, or ServiceNow for real incident tickets and two-way sync' },
   license: { title: 'License', subtitle: 'Activate and manage your Dequa software license' },
   billing: { title: 'SaaS Billing & Subscriptions', subtitle: 'Manage subscription plans, limits, and view past invoices' },
   developer: { title: 'Developer Portal & API Keys', subtitle: 'Access authentication tokens and view integration scripts' },
+  streaming: { title: 'Real-Time Stream Quality & Dead-Letter Queue (DLQ) Manager', subtitle: 'Real-time Kafka/Redpanda lag & SLA monitoring, stream validation, and 1-click poison-pill DLQ message triage' },
+  lakehouse: { title: 'Lakehouse Table & Metadata Inspector', subtitle: 'Monitor Apache Iceberg and Delta Lake tables, track snapshot commits, time-travel diffs, and small-file compaction' },
+  cdc: { title: 'Change Data Capture', subtitle: 'Real-time data replication from databases via Debezium & Kafka Connect' },
+  'schema-registry': { title: 'Schema Registry', subtitle: 'Register, version and enforce compatibility for Avro, JSON Schema and Protobuf' },
+  'data-contracts': { title: 'Data Contracts', subtitle: 'Versioned schema agreements with SLA enforcement and breaking-change policies' },
+  'reverse-etl': { title: 'Reverse ETL', subtitle: 'Activate warehouse data by syncing it into operational systems' },
+  orchestration: { title: 'Workflow Orchestration', subtitle: 'Declarative DAG pipelines chaining CDC, validation, reverse ETL and more' },
+  'adoption-analytics': { title: 'Product Adoption & Customer Success', subtitle: 'Adoption metrics, pilot feedback, design partners, and customer health telemetry' },
+  'audit-logs': { title: 'Enterprise Audit Logs', subtitle: 'Tamper-evident audit trail of all platform operations and security events' },
+  'tenant-health': { title: 'Tenant Health Scorecard', subtitle: 'Real-time infrastructure health, resource limits, and service statuses' },
 };
 
 
 /* ═══════════════════════════════════════════════════════════════════════════ */
 const App: React.FC = () => {
-  const { i18n } = useTranslation();
   const [setupChecked, setSetupChecked] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('dequa_active_tab') as Tab) || 'dashboard');
@@ -267,17 +408,28 @@ const App: React.FC = () => {
   const [showManageEnvModal, setShowManageEnvModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem('dequa_sidebar_collapsed') === 'true');
+
+  // Auto-collapse sidebar in full-screen studios like Copilot Studio only if user hasn't explicitly set a preference
+  useEffect(() => {
+    if (activeTab === 'copilot-studio' && localStorage.getItem('dequa_sidebar_collapsed') === null) {
+      setSidebarCollapsed(true);
+    }
+  }, [activeTab]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [isSimulated, setIsSimulated] = useState(false);
-  const [checkingConnection, setCheckingConnection] = useState(false);
   const [showEnvMenu, setShowEnvMenu] = useState(false);
   const [deploymentMode, setDeploymentMode] = useState<'on-premise' | 'saas'>('on-premise');
   const [globalError, setGlobalError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('dequa_theme') as 'light' | 'dark') || 'light');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const q = new URLSearchParams(window.location.search).get('theme');
+    if (q === 'dark' || q === 'light') return q;
+    return (localStorage.getItem('dequa_theme') as 'light' | 'dark') || 'light';
+  });
   const [chatWidgetVisible, setChatWidgetVisible] = useState(() => {
     return localStorage.getItem('dequa_chat_widget_visible') !== 'false';
   });
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [chatFullPageRequest, setChatFullPageRequest] = useState(0);
   const [showCookieBanner, setShowCookieBanner] = useState(() => {
     return localStorage.getItem('dequa_cookie_consent') !== 'accepted';
@@ -287,6 +439,90 @@ const App: React.FC = () => {
   const [alerts, setAlerts] = useState<any[]>([]);
   const [showNotificationMenu, setShowNotificationMenu] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  // Guided Tour State
+  const [guidedTourOpen, setGuidedTourOpen] = useState<boolean>(false);
+
+  const handleLaunchDemo = useCallback(async () => {
+    try {
+      let token = '';
+      try {
+        const demoUsername = (import.meta as any).env?.VITE_DEMO_USER || 'admin@dequa.com';
+        const demoPassword = (import.meta as any).env?.VITE_DEMO_PASSWORD || 'Admin123!';
+        const authRes = await fetch(`${apiOrigin}/api/v1/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ username: demoUsername, password: demoPassword })
+        });
+        if (authRes.ok) {
+          const authData = await authRes.json();
+          token = authData.access_token;
+        }
+      } catch (e) {
+        console.warn('Auto-login failed, fallback to demo', e);
+      }
+
+      const demoUser = {
+        id: 2,
+        username: "admin@dequa.com",
+        email: "admin@dequa.com",
+        role: "admin",
+        tenant_id: 1,
+        full_name: "Enterprise Admin User"
+      };
+      localStorage.setItem('dequa_user', JSON.stringify(demoUser));
+      if (token) {
+        localStorage.setItem('dequa_token', token);
+      }
+      setCurrentUser(demoUser);
+      setGuidedTourOpen(true);
+      setActiveTab('dashboard');
+      toast.success("Enterprise Demo Loaded! Starting Guided Tour ⚡");
+      
+      fetch(`${apiOrigin}/api/v1/setup/seed-demo`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ tenant_id: 1, reset_existing: false })
+      }).catch(() => {});
+    } catch (err) {
+      console.error("Demo launch failed", err);
+    }
+  }, []);
+  const [currentPersona, setCurrentPersona] = useState<string>(() => localStorage.getItem('dequa_selected_persona') || 'Data Engineer');
+  const [seedingDemo, setSeedingDemo] = useState(false);
+
+  const handleSeedDemo = async () => {
+    setSeedingDemo(true);
+    try {
+      const res = await fetch(`${apiOrigin}/api/v1/setup/seed-demo`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('dequa_token') || ''}`
+        },
+        body: JSON.stringify({ tenant_id: 1, reset_existing: false })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        toast.success('⚡ Enterprise Demo Loaded! 3 Data Sources, 5 Pipelines, 2 Incidents, 2 Contracts, 50 Catalog Tables are active.');
+        trackAnalytics('pipeline_created', { demo_seeded: true, pipelines: 5 });
+        setTimeout(() => {
+          window.location.hash = '#tab=quality-studio';
+          window.location.reload();
+        }, 1200);
+      } else {
+        toast.error(`Error loading demo: ${data.detail || 'Failed'}`);
+      }
+    } catch (err) {
+      toast.error('Network error loading demo environment.');
+      console.error('Demo seed error:', err);
+    } finally {
+      setSeedingDemo(false);
+    }
+  };
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -307,7 +543,7 @@ const App: React.FC = () => {
     name: '',
     label: localStorage.getItem('dequa_environment_label') || 'Loading...',
     color: 'slate',
-    badge: 'bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-905/50 dark:border-slate-850/50 dark:text-slate-400',
+    badge: 'bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-900/50 dark:border-slate-800/50 dark:text-slate-400',
     dot: 'bg-slate-400',
     isProd: false,
     isDefault: false,
@@ -321,7 +557,7 @@ const App: React.FC = () => {
       if (tb === 'billing' && deploymentMode === 'on-premise') return false;
       if (tb === 'license' && deploymentMode === 'saas') return false;
       if (['management', 'health', 'agents', 'trends', 'license', 'llm-config', 'ticket-integrations', 'billing'].includes(tb)) return isAdmin;
-      if (['alerts', 'playground', 'testing', 'developer'].includes(tb)) return !isViewer;
+      if (['alerts', 'playground', 'testing', 'developer', 'model-eval', 'synthetic-data'].includes(tb)) return !isViewer;
       return true;
     });
   }, [isAdmin, isViewer, deploymentMode]);
@@ -330,33 +566,78 @@ const App: React.FC = () => {
   const [initialJobId, setInitialJobId] = useState<number | null>(null);
   const [returnToTab, setReturnToTab] = useState<Tab | null>(null);
 
-  // Hash parameters parser for deep-linking
+  // Legacy deep link hash alias map (DEQ-106)
+  const LEGACY_TAB_ALIASES: Record<string, Tab> = {
+    'pipeline-wizard': 'pipelines',
+    'wizard': 'pipelines',
+    'pipeline-canvas': 'visual-canvas',
+    'canvas': 'visual-canvas',
+    'copilot': 'copilot-studio',
+    'pipeline-studio': 'copilot-studio',
+    'runs': 'history',
+    'run-history': 'history',
+    'observability': 'metrics',
+    'dqs': 'metrics',
+    'trust-center': 'dashboard',
+    'sql': 'scratchpad',
+    'sql-studio': 'scratchpad',
+    'federation': 'query-federation',
+    'governance': 'catalog',
+    'intelligence': 'catalog',
+    'quality': 'copilot-studio',
+    'quality-studio': 'copilot-studio',
+    'platform': 'connections',
+    'ai-engineering': 'agents',
+    'ai-workspace': 'agents',
+    'prompt-lab': 'playground',
+    'chat': 'playground',
+    'ai-copilot': 'agents',
+    'ai-assistant': 'agents',
+    'diff': 'data-diff',
+    'cell-diff': 'data-diff',
+    'contracts': 'data-contracts',
+    'schemas': 'schema-registry',
+  };
+
+  // Hash parameters parser for deep-linking (DEQ-106)
   const parseHashParams = useCallback(() => {
     const hash = window.location.hash;
     if (!hash || !hash.startsWith('#')) return;
 
     const params = new URLSearchParams(hash.substring(1));
-    const tab = params.get('tab') as Tab;
-    if (tab) {
-      setActiveTab(tab);
-      localStorage.setItem('dequa_active_tab', tab);
+    const rawTab = params.get('tab');
+    if (rawTab) {
+      const tab = (LEGACY_TAB_ALIASES[rawTab] || rawTab) as Tab;
+      if (tab) {
+        setActiveTab(tab);
+        localStorage.setItem('dequa_active_tab', tab);
 
-      const id = params.get('id');
-      if (id) {
-        setInitialPipelineId(Number(id));
-      } else {
-        setInitialPipelineId(null);
+        const id = params.get('id');
+        if (id) {
+          setInitialPipelineId(Number(id));
+        } else {
+          setInitialPipelineId(null);
+        }
+
+        const jobId = params.get('jobId');
+        if (jobId) {
+          setInitialJobId(Number(jobId));
+        } else {
+          setInitialJobId(null);
+        }
+
+        const returnTo = params.get('returnTo') as Tab | null;
+        setReturnToTab(returnTo);
       }
-
-      const jobId = params.get('jobId');
-      if (jobId) {
-        setInitialJobId(Number(jobId));
-      } else {
-        setInitialJobId(null);
+    } else {
+      const hubParam = params.get('hub');
+      if (hubParam) {
+        const matchingHub = HUBS.find(h => h.key === hubParam);
+        if (matchingHub && matchingHub.tabs.length > 0) {
+          setActiveTab(matchingHub.tabs[0]);
+          localStorage.setItem('dequa_active_tab', matchingHub.tabs[0]);
+        }
       }
-
-      const returnTo = params.get('returnTo') as Tab | null;
-      setReturnToTab(returnTo);
     }
   }, []);
 
@@ -389,6 +670,11 @@ const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('dequa_theme', theme);
     document.documentElement.setAttribute('data-theme', theme);
+    if (theme === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
   }, [theme]);
 
   const fetchAlerts = useCallback(async () => {
@@ -419,12 +705,20 @@ const App: React.FC = () => {
     const handleNewAlert = () => {
       fetchAlerts();
     };
+    const handleShowTour = () => {
+      setShowNotificationMenu(false);
+      setShowHelpMenu(false);
+      setShowEnvMenu(false);
+      setTourOpen(true);
+    };
     window.addEventListener('dequa:new-alert', handleNewAlert);
+    window.addEventListener('dequa:show-tour', handleShowTour);
 
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('dequa:new-alert', handleNewAlert);
+      window.removeEventListener('dequa:show-tour', handleShowTour);
     };
   }, [currentUser, fetchAlerts]);
 
@@ -432,15 +726,15 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!currentUser) return;
     const tenantId = currentUser.tenant_id || 1;
-    apiService.getPipelines(tenantId).catch(() => {});
-    apiService.getConnections(tenantId).catch(() => {});
+    apiService.getPipelines(tenantId).catch(err => console.warn('Background pipeline prefetch failed:', err));
+    apiService.getConnections(tenantId).catch(err => console.warn('Background connection prefetch failed:', err));
   }, [currentUser]);
 
   // License expiry banner — shown when the license is expired or expiring within 14 days
   const [licenseWarning, setLicenseWarning] = useState<{ expired: boolean; days: number } | null>(null);
   const [licenseBannerDismissed, setLicenseBannerDismissed] = useState(false);
   useEffect(() => {
-    if (!currentUser || apiService.isSimulatedMode()) return;
+    if (!currentUser) return;
     fetch(`${apiOrigin}/api/v1/license/status`, {
       headers: { Authorization: `Bearer ${localStorage.getItem('dequa_token')}` },
     })
@@ -451,13 +745,23 @@ const App: React.FC = () => {
         if (!data.is_valid || days <= 0) setLicenseWarning({ expired: true, days: 0 });
         else if (days <= 14) setLicenseWarning({ expired: false, days });
       })
-      .catch(() => {});
+      .catch(err => console.warn('Failed to load license status:', err));
   }, [currentUser]);
 
-  // Keyboard shortcuts: "g" then d/p/c/h/m navigates; Ctrl+K (search) already exists
+  // Keyboard shortcuts: Cmd+J (AI Drawer), Ctrl+K (search), "g" then d/p/c/h/i
   const gPressedAt = useRef(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Global hotkey: Cmd+J or Ctrl+J toggles the OmniPresent AI Drawer (DEQ-101)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setAiDrawerOpen(prev => !prev);
+        return;
+      }
+      if (e.key === 'Escape') {
+        setAiDrawerOpen(false);
+      }
+
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -480,6 +784,18 @@ const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Support ?demo=1 launch link from the separate Business Website
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('demo') === '1') {
+      params.delete('demo');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+      handleLaunchDemo();
+    }
+  }, [handleLaunchDemo]);
+
   // First-boot setup check — runs once before auth
   useEffect(() => {
     const base = `${apiOrigin}/api/v1`;
@@ -498,15 +814,12 @@ const App: React.FC = () => {
   // Init API
   useEffect(() => {
     const init = async () => {
-      setCheckingConnection(true);
       await apiService.initialize();
-      setIsSimulated(apiService.isSimulatedMode());
-      setCheckingConnection(false);
       const saved = apiService.getCurrentUser();
       if (saved) {
         const token = localStorage.getItem('dequa_token');
         const isRealJwt = !!token && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token);
-        if (!apiService.isSimulatedMode() && !isRealJwt) {
+        if (!isRealJwt) {
           localStorage.removeItem('dequa_token');
           localStorage.removeItem('dequa_user');
         } else {
@@ -606,7 +919,6 @@ const App: React.FC = () => {
         }
       })
       .catch(() => { localStorage.removeItem('dequa_token'); });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Ctrl+K and Global Command Event Listeners
@@ -651,13 +963,6 @@ const App: React.FC = () => {
     };
   }, [currentUser]);
 
-  const handleRetry = async () => {
-    setCheckingConnection(true);
-    await apiService.initialize();
-    setIsSimulated(apiService.isSimulatedMode());
-    setCheckingConnection(false);
-  };
-
   const handleLogout = async () => {
     setConfirmDialog({
       isOpen: true,
@@ -681,6 +986,7 @@ const App: React.FC = () => {
       history.replaceState(null, '', window.location.pathname + window.location.search);
     }
     setActiveTab(tab);
+    localStorage.setItem('dequa_active_tab', tab);
     setSidebarOpen(false);
   };
 
@@ -731,7 +1037,7 @@ const App: React.FC = () => {
   );
   if (needsSetup) return <FirstBootWizard onComplete={() => window.location.reload()} />;
 
-  // Login screen
+  // Login screen for unauthenticated visitors — direct entry to the application
   if (!currentUser) {
     return (
       <Login
@@ -748,7 +1054,7 @@ const App: React.FC = () => {
     );
   }
 
-  const page = PAGE_TITLES[activeTab];
+  const page = PAGE_TITLES[activeTab] || { title: (TAB_LABELS as any)[activeTab] || activeTab, subtitle: 'Enterprise Data Trust' };
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-100 dark:bg-[#0d1117] font-sans">
@@ -772,8 +1078,8 @@ const App: React.FC = () => {
       >
         {/* Logo */}
         <div className="flex items-center border-b border-slate-100 dark:border-slate-800 h-16 shrink-0 px-3 gap-3 overflow-hidden">
-          <div className="shrink-0">
-            <DequaLogo size={48} theme={theme} />
+          <div className="shrink-0 flex items-center justify-center">
+            <DequaLogo size={32} theme={theme} />
           </div>
           <div className={`overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-in-out ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'}`}>
             <p className="text-base font-extrabold text-slate-900 dark:text-slate-100 leading-tight">Dequa</p>
@@ -781,6 +1087,7 @@ const App: React.FC = () => {
           </div>
           <button
             onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
             className={`md:hidden ml-auto p-1 text-slate-400 hover:text-slate-600 transition-[opacity,max-width] duration-300 overflow-hidden ${sidebarCollapsed ? 'max-w-0 opacity-0' : 'max-w-[32px] opacity-100'}`}
           >
             <X size={16} />
@@ -863,19 +1170,20 @@ const App: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
 
         {/* ── Top Navbar ── */}
-        <header className="h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 flex items-center justify-between shrink-0 z-[60]">
-          <div className="flex items-center gap-3">
+        <header className={`h-14 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-5 flex items-center justify-between gap-3 shrink-0 ${tourOpen ? 'z-10' : 'z-[60]'}`}>
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             {/* Mobile hamburger */}
             <button
               onClick={() => setSidebarOpen(true)}
-              className="md:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
+              aria-label="Open sidebar"
+              className="md:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors shrink-0"
             >
               <Menu size={18} />
             </button>
 
             {/* Mobile header logo */}
-            <div className="md:hidden flex items-center gap-2.5">
-              <DequaLogo size={44} theme={theme} />
+            <div className="md:hidden flex items-center gap-2 shrink-0">
+              <DequaLogo size={28} theme={theme} />
               <span className="font-extrabold text-base text-slate-900 dark:text-slate-100">Dequa</span>
             </div>
 
@@ -887,20 +1195,23 @@ const App: React.FC = () => {
                 localStorage.setItem('dequa_sidebar_collapsed', String(next));
               }}
               title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="hidden md:flex p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors mr-0.5"
+              className="hidden md:flex p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
             >
               {sidebarCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
             </button>
 
             {/* Environment badge + switcher */}
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
+                data-testid="environment-switcher"
+                aria-label={`Current environment: ${envCfg.label}. Click to switch environment.`}
+                title={`Switch environment (Current: ${envCfg.label})`}
                 onClick={() => { setShowEnvMenu(p => !p); setShowNotificationMenu(false); setShowHelpMenu(false); }}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold ${envCfg.badge} hover:opacity-80 transition-opacity`}
+                className={`h-8 flex items-center gap-2 px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${envCfg.badge} hover:opacity-80 transition-opacity`}
               >
-                <span className={`h-2 w-2 rounded-full ${envCfg.dot}`} />
+                <span className={`h-2 w-2 rounded-full shrink-0 ${envCfg.dot}`} />
                 {envCfg.label}
-                <ChevronDown size={12} />
+                <ChevronDown size={12} className="shrink-0" />
               </button>
               {showEnvMenu && (
                 <>
@@ -931,23 +1242,44 @@ const App: React.FC = () => {
             </div>
 
             {/* Breadcrumb */}
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500 font-medium">
-              <span>Dequa</span>
-              <ChevronRight size={12} />
-              <span className="text-slate-700 dark:text-slate-300 font-semibold">{page.title}</span>
+            <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500 font-medium min-w-0">
+              <span className="shrink-0">Dequa</span>
+              <ChevronRight size={12} className="shrink-0" />
+              <span className="text-slate-700 dark:text-slate-300 font-semibold truncate">{page.title}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Guided Enterprise Walkthrough */}
+            <button
+              onClick={() => setGuidedTourOpen(true)}
+              className="hidden sm:flex h-8 items-center gap-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium shadow-sm transition-all whitespace-nowrap shrink-0"
+              title="Launch interactive enterprise walkthrough"
+            >
+              <Compass size={13} className="text-blue-500 shrink-0" />
+              <span className="hidden xl:inline">Guided Tour</span>
+            </button>
+
+            {/* Quick Demo Dataset Seeder */}
+            <button
+              onClick={handleSeedDemo}
+              disabled={seedingDemo}
+              className="hidden lg:flex h-8 items-center gap-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all disabled:opacity-50 whitespace-nowrap shrink-0"
+              title="Load complete enterprise demo dataset"
+            >
+              <Sparkles size={13} className={`shrink-0 ${seedingDemo ? "animate-spin" : ""}`} />
+              <span>{seedingDemo ? "Loading Demo…" : "Load Demo Data"}</span>
+            </button>
+
             {/* Search */}
             <button
               onClick={() => setSearchOpen(true)}
               aria-label="Open global search (Ctrl+K)"
-              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs font-medium transition-colors border border-slate-200 dark:border-slate-700"
+              className="h-8 flex items-center gap-2 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-xs font-medium transition-colors border border-slate-200 dark:border-slate-700 whitespace-nowrap shrink-0"
             >
-              <Search size={14} />
+              <Search size={14} className="shrink-0" />
               <span className="hidden md:block">Search</span>
-              <kbd className="hidden md:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">ctrl+K</kbd>
+              <kbd className="hidden xl:block px-1.5 py-0.5 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded text-[10px] font-mono text-slate-400 dark:text-slate-400">ctrl+K</kbd>
             </button>
 
             {/* Notification Bell */}
@@ -1055,7 +1387,16 @@ const App: React.FC = () => {
                             <div
                               key={alert.id}
                               onClick={handleAlertClick}
-                              className={`p-3.5 text-left text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors relative flex items-start gap-2.5 ${isUnread ? 'bg-blue-50/20 dark:bg-blue-950/10' : ''}`}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleAlertClick();
+                                }
+                              }}
+                              role="button"
+                              tabIndex={0}
+                              aria-label={`Alert: ${alert.message}`}
+                              className={`p-3.5 text-left text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors relative flex items-start gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 ${isUnread ? 'bg-blue-50/20 dark:bg-blue-950/10' : ''}`}
                             >
                               {isUnread && (
                                 <span className="h-2 w-2 rounded-full bg-blue-500 mt-1.5 shrink-0 animate-pulse" />
@@ -1092,7 +1433,7 @@ const App: React.FC = () => {
             </div>
 
             {/* Help & Resources */}
-            <div className="relative">
+            <div className="relative hidden sm:block">
               <button
                 onClick={() => { setShowHelpMenu(v => !v); setShowNotificationMenu(false); setShowEnvMenu(false); }}
                 title="Help & Resources"
@@ -1121,6 +1462,30 @@ const App: React.FC = () => {
                         </div>
                       </button>
                       <button
+                        onClick={() => {
+                          const websiteUrl = (import.meta as any).env?.VITE_WEBSITE_URL || 'http://localhost:5174';
+                          window.open(websiteUrl, '_blank', 'noopener,noreferrer');
+                          setShowHelpMenu(false);
+                        }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <Calculator size={15} className="text-blue-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Product Overview & ROI</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Value metrics & platform specs</p>
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => { setTourOpen(true); setShowHelpMenu(false); }}
+                        className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
+                      >
+                        <Compass size={15} className="text-emerald-500 shrink-0" />
+                        <div>
+                          <p className="font-medium leading-none">Interactive Feature Tour</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">Quick UI orientation</p>
+                        </div>
+                      </button>
+                      <button
                         onClick={() => { setShowChangelog(true); setShowHelpMenu(false); }}
                         className="flex items-center gap-3 w-full px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors text-left"
                       >
@@ -1146,21 +1511,32 @@ const App: React.FC = () => {
               )}
             </div>
 
-            {/* Assistant toggle */}
+            {/* Persona Switcher (DEQ-306) */}
+            <div className="hidden md:block">
+              <PersonaSwitcher
+                onSwitchPersona={(persona) => {
+                  setCurrentPersona(persona.label);
+                  localStorage.setItem('dequa_selected_persona', persona.label);
+                  setActiveTab(persona.defaultTab as Tab);
+                  toast.success(`Switched to ${persona.label}`, `Navigated to default workspace: ${persona.role}`);
+                }}
+              />
+            </div>
+
+            {/* OmniPresent AI Assistant toggle (Cmd+J / DEQ-101) */}
             <button
-              onClick={() => setChatWidgetVisible(v => {
-                const next = !v;
-                localStorage.setItem('dequa_chat_widget_visible', String(next));
-                if (next) {
-                  toast.success('Assistant Visible', 'The floating chat assistant button is now visible.');
-                }
-                return next;
-              })}
-              title={chatWidgetVisible ? "Hide Chat Assistant" : "Show Chat Assistant"}
-              aria-label={chatWidgetVisible ? "Hide Chat Assistant" : "Show Chat Assistant"}
-              className={`p-2 rounded-lg transition-colors ${chatWidgetVisible ? 'text-indigo-650 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 font-semibold' : 'text-slate-400 hover:text-slate-655 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+              onClick={() => setAiDrawerOpen(v => !v)}
+              title={aiDrawerOpen ? "Close AI Copilot (Cmd+J / Ctrl+J)" : "Open AI Copilot (Cmd+J / Ctrl+J)"}
+              aria-label="Toggle Dequa AI Copilot"
+              className={`h-8 px-2.5 rounded-lg transition-all flex items-center gap-1.5 border text-xs font-semibold whitespace-nowrap shrink-0 ${
+                aiDrawerOpen
+                  ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800 shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              }`}
             >
-              <MessageSquare size={16} className={chatWidgetVisible ? "animate-pulse" : ""} />
+              <Sparkles size={14} className={`shrink-0 ${aiDrawerOpen ? "animate-pulse text-indigo-600 dark:text-indigo-400" : "text-indigo-500"}`} />
+              <span className="hidden sm:inline">AI Copilot</span>
+              <kbd className="hidden xl:inline-block text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-slate-500 border border-slate-200 dark:border-slate-700">⌘J</kbd>
             </button>
 
             {/* Theme toggle */}
@@ -1212,7 +1588,25 @@ const App: React.FC = () => {
         )}
 
         {/* ── Page title bar ── */}
-        <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-4 shrink-0">
+        <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 sm:py-4 shrink-0">
+          {/* Dynamic Breadcrumb */}
+          {(() => {
+            const hub = HUBS.find(h => h.tabs.includes(activeTab));
+            if (!hub) return null;
+            return (
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 mb-1 font-medium">
+                <span
+                  className="hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                  onClick={() => handleNav(hub.tabs[0])}
+                >
+                  {hub.label} Hub
+                </span>
+                <span>/</span>
+                <span className="text-slate-700 dark:text-slate-300 font-semibold">{TAB_LABELS[activeTab] || page.title}</span>
+              </div>
+            );
+          })()}
+
           {returnToTab && (
             <button
               onClick={() => { setActiveTab(returnToTab); setReturnToTab(null); }}
@@ -1221,20 +1615,20 @@ const App: React.FC = () => {
               <ChevronLeft size={14} />Back to {PAGE_TITLES[returnToTab]?.title ?? returnToTab}
             </button>
           )}
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">{page.title}</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{page.subtitle}</p>
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">{page.title}</h1>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">{page.subtitle}</p>
           {(() => {
             const hub = HUBS.find(h => h.tabs.includes(activeTab));
             const visibleTabs = hub ? getVisibleTabs(hub.tabs) : [];
             if (visibleTabs.length < 2) return null;
             return (
-              <div className="flex items-center gap-1.5 mt-3">
+              <div className="flex items-center gap-1.5 mt-2.5 overflow-x-auto pb-1 max-w-full no-scrollbar">
                 {visibleTabs.map(tb => (
                   <button
                     key={tb}
                     onClick={() => handleNav(tb)}
                     title={PAGE_TITLES[tb].subtitle}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                       activeTab === tb
                         ? 'bg-blue-600 text-white shadow-sm'
                         : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200'
@@ -1267,9 +1661,7 @@ const App: React.FC = () => {
               >
                 Manage license
               </button>
-              {!licenseWarning.expired && (
-                <button onClick={() => setLicenseBannerDismissed(true)} className="opacity-60 hover:opacity-100" title="Dismiss">✕</button>
-              )}
+              <button onClick={() => setLicenseBannerDismissed(true)} className="opacity-60 hover:opacity-100 p-1 text-sm leading-none" title="Dismiss banner">✕</button>
             </div>
           </div>
         )}
@@ -1280,16 +1672,40 @@ const App: React.FC = () => {
           className={`flex-1 min-h-0 ${
             activeTab === 'playground'
               ? 'flex flex-col overflow-hidden'
-              : 'overflow-y-auto overflow-x-hidden p-6'
+              : 'overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 md:p-6'
           }`}
         >
           {/* Keep-alive tab panels — each mounts on first visit and stays mounted,
               hidden via display:none so in-progress work (AI profiling, runs, etc.)
               continues in the background while the user navigates other pages. */}
+          {visitedTabs.has('adoption-analytics') && (
+            <div style={{ display: activeTab === 'adoption-analytics' ? 'block' : 'none' }} aria-hidden={activeTab !== 'adoption-analytics'}>
+              <TabErrorBoundary tabKey="adoption-analytics"><Suspense fallback={<TabFallback />}>
+                <AdoptionAnalyticsDashboard />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('audit-logs') && (
+            <div style={{ display: activeTab === 'audit-logs' ? 'block' : 'none' }} aria-hidden={activeTab !== 'audit-logs'}>
+              <TabErrorBoundary tabKey="audit-logs"><Suspense fallback={<TabFallback />}>
+                <EnterpriseAuditLogs />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('tenant-health') && (
+            <div style={{ display: activeTab === 'tenant-health' ? 'block' : 'none' }} aria-hidden={activeTab !== 'tenant-health'}>
+              <TabErrorBoundary tabKey="tenant-health"><Suspense fallback={<TabFallback />}>
+                <TenantHealthScorecard />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
           {visitedTabs.has('dashboard') && (
             <div style={{ display: activeTab === 'dashboard' ? 'block' : 'none' }} aria-hidden={activeTab !== 'dashboard'}>
               <TabErrorBoundary tabKey="dashboard"><Suspense fallback={<TabFallback />}>
-                <Dashboard onCreatePipelineClick={() => setActiveTab('pipelines')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} environmentLabel={envCfg.label} />
+                <div className="space-y-6">
+                  <ExecutiveDataTrustCenter onNavigateTab={(tab: string) => setActiveTab(tab as Tab)} />
+                  <Dashboard onCreatePipelineClick={() => setActiveTab('copilot-studio')} onViewHistoryClick={() => setActiveTab('history')} currentUser={currentUser} environment={environment} environmentLabel={envCfg.label} />
+                </div>
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1307,10 +1723,30 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('copilot-studio') && (
+            <div style={{ display: activeTab === 'copilot-studio' ? 'block' : 'none' }} aria-hidden={activeTab !== 'copilot-studio'}>
+              <TabErrorBoundary tabKey="copilot-studio"><Suspense fallback={<TabFallback />}>
+                <QualityStudio
+                  currentUser={currentUser}
+                  environment={environment}
+                  initialMode="copilot"
+                  onClose={() => { setActiveTab(returnToTab || 'pipelines'); setReturnToTab(null); }}
+                  onNavigateTab={(t: string) => setActiveTab(t as Tab)}
+                />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
           {visitedTabs.has('pipelines') && (
             <div style={{ display: activeTab === 'pipelines' ? 'block' : 'none' }} aria-hidden={activeTab !== 'pipelines'}>
               <TabErrorBoundary tabKey="pipelines"><Suspense fallback={<TabFallback />}>
-                <PipelineWizard currentUser={currentUser} onClose={() => { setActiveTab(returnToTab || 'dashboard'); setReturnToTab(null); }} initialPipelineId={initialPipelineId} onClearInitialPipeline={() => setInitialPipelineId(null)} environment={environment} />
+                <QualityStudio
+                  currentUser={currentUser}
+                  environment={environment}
+                  initialMode="wizard"
+                  initialPipelineId={initialPipelineId}
+                  onClose={() => { setActiveTab(returnToTab || 'dashboard'); setReturnToTab(null); }}
+                  onNavigateTab={(t: string) => setActiveTab(t as Tab)}
+                />
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1338,7 +1774,7 @@ const App: React.FC = () => {
           {visitedTabs.has('lineage') && (
             <div style={{ display: activeTab === 'lineage' ? 'block' : 'none' }} aria-hidden={activeTab !== 'lineage'}>
               <TabErrorBoundary tabKey="lineage"><Suspense fallback={<TabFallback />}>
-                <DataLineage environment={environment} />
+                <UnifiedLineageStudio environment={environment} initialView="table" />
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1349,6 +1785,22 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('pii-governance') && (
+            <div style={{ display: activeTab === 'pii-governance' ? 'block' : 'none' }} aria-hidden={activeTab !== 'pii-governance'}>
+              <TabErrorBoundary tabKey="pii-governance"><Suspense fallback={<TabFallback />}>
+                <PIIGovernanceStudio />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('column-lineage') && (
+            <div style={{ display: activeTab === 'column-lineage' ? 'block' : 'none' }} aria-hidden={activeTab !== 'column-lineage'}>
+              <TabErrorBoundary tabKey="column-lineage"><Suspense fallback={<TabFallback />}>
+                <UnifiedLineageStudio environment={environment} initialView="column" />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+
+
           {visitedTabs.has('docs') && (
             <div style={{ display: activeTab === 'docs' ? 'block' : 'none' }} aria-hidden={activeTab !== 'docs'}>
               <TabErrorBoundary tabKey="docs"><Suspense fallback={<TabFallback />}>
@@ -1419,6 +1871,21 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('model-eval') && !isViewer && (
+            <div style={{ display: activeTab === 'model-eval' ? 'block' : 'none' }} aria-hidden={activeTab !== 'model-eval'}>
+              <TabErrorBoundary tabKey="model-eval"><Suspense fallback={<TabFallback />}>
+                <ModelEvaluation />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('synthetic-data') && !isViewer && (
+            <div style={{ display: activeTab === 'synthetic-data' ? 'block' : 'none' }} aria-hidden={activeTab !== 'synthetic-data'}>
+              <TabErrorBoundary tabKey="synthetic-data"><Suspense fallback={<TabFallback />}>
+                <SyntheticDataStudio />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+
           {visitedTabs.has('marketplace') && (
             <div style={{ display: activeTab === 'marketplace' ? 'block' : 'none' }} aria-hidden={activeTab !== 'marketplace'}>
               <TabErrorBoundary tabKey="marketplace"><Suspense fallback={<TabFallback />}>
@@ -1448,6 +1915,29 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+          {visitedTabs.has('finops') && (
+            <div style={{ display: activeTab === 'finops' ? 'block' : 'none' }} aria-hidden={activeTab !== 'finops'}>
+              <TabErrorBoundary tabKey="finops"><Suspense fallback={<TabFallback />}>
+                <FinOpsCostManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+
+          {visitedTabs.has('data-diff') && (
+            <div style={{ display: activeTab === 'data-diff' ? 'block' : 'none' }} aria-hidden={activeTab !== 'data-diff'}>
+              <TabErrorBoundary tabKey="data-diff"><Suspense fallback={<TabFallback />}>
+                <TabularDataDiff />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('cicd-gate') && (
+            <div style={{ display: activeTab === 'cicd-gate' ? 'block' : 'none' }} aria-hidden={activeTab !== 'cicd-gate'}>
+              <TabErrorBoundary tabKey="cicd-gate"><Suspense fallback={<TabFallback />}>
+                <CICDQualityGate />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+
           {visitedTabs.has('gitops') && (
             <div style={{ display: activeTab === 'gitops' ? 'block' : 'none' }} aria-hidden={activeTab !== 'gitops'}>
               <TabErrorBoundary tabKey="gitops"><Suspense fallback={<TabFallback />}>
@@ -1455,10 +1945,122 @@ const App: React.FC = () => {
               </Suspense></TabErrorBoundary>
             </div>
           )}
+
+          {/* ── Data Platform hub: Lakehouse, Streaming & DLQ, CDC, Schema Registry, Contracts, Reverse ETL, Orchestration ── */}
+          {visitedTabs.has('streaming') && (
+            <div style={{ display: activeTab === 'streaming' ? 'block' : 'none' }} aria-hidden={activeTab !== 'streaming'}>
+              <TabErrorBoundary tabKey="streaming"><Suspense fallback={<TabFallback />}>
+                <StreamingDLQManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('lakehouse') && (
+            <div style={{ display: activeTab === 'lakehouse' ? 'block' : 'none' }} aria-hidden={activeTab !== 'lakehouse'}>
+              <TabErrorBoundary tabKey="lakehouse"><Suspense fallback={<TabFallback />}>
+                <LakehouseInspector />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('cdc') && (
+            <div style={{ display: activeTab === 'cdc' ? 'block' : 'none' }} aria-hidden={activeTab !== 'cdc'}>
+              <TabErrorBoundary tabKey="cdc"><Suspense fallback={<TabFallback />}>
+                <CDCConnectorManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('schema-registry') && (
+            <div style={{ display: activeTab === 'schema-registry' ? 'block' : 'none' }} aria-hidden={activeTab !== 'schema-registry'}>
+              <TabErrorBoundary tabKey="schema-registry"><Suspense fallback={<TabFallback />}>
+                <GovernanceContractsStudio initialSubTab="registry" />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('data-contracts') && (
+            <div style={{ display: activeTab === 'data-contracts' ? 'block' : 'none' }} aria-hidden={activeTab !== 'data-contracts'}>
+              <TabErrorBoundary tabKey="data-contracts"><Suspense fallback={<TabFallback />}>
+                <GovernanceContractsStudio initialSubTab="contracts" />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('reverse-etl') && (
+            <div style={{ display: activeTab === 'reverse-etl' ? 'block' : 'none' }} aria-hidden={activeTab !== 'reverse-etl'}>
+              <TabErrorBoundary tabKey="reverse-etl"><Suspense fallback={<TabFallback />}>
+                <ReverseEtlManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('orchestration') && (
+            <div style={{ display: activeTab === 'orchestration' ? 'block' : 'none' }} aria-hidden={activeTab !== 'orchestration'}>
+              <TabErrorBoundary tabKey="orchestration"><Suspense fallback={<TabFallback />}>
+                <OrchestrationManager />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('self-healing') && (
+            <div style={{ display: activeTab === 'self-healing' ? 'block' : 'none' }} aria-hidden={activeTab !== 'self-healing'}>
+              <TabErrorBoundary tabKey="self-healing"><Suspense fallback={<TabFallback />}>
+                <AutonomousSelfHealing />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('visual-canvas') && (
+            <div style={{ display: activeTab === 'visual-canvas' ? 'block' : 'none' }} aria-hidden={activeTab !== 'visual-canvas'}>
+              <TabErrorBoundary tabKey="visual-canvas"><Suspense fallback={<TabFallback />}>
+                <QualityStudio
+                  currentUser={currentUser}
+                  environment={environment}
+                  initialMode="canvas"
+                  onNavigateTab={(t: string) => setActiveTab(t as Tab)}
+                />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('data-sla') && (
+            <div style={{ display: activeTab === 'data-sla' ? 'block' : 'none' }} aria-hidden={activeTab !== 'data-sla'}>
+              <TabErrorBoundary tabKey="data-sla"><Suspense fallback={<TabFallback />}>
+                <DataSLAScorecard />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('vector-rag') && (
+            <div style={{ display: activeTab === 'vector-rag' ? 'block' : 'none' }} aria-hidden={activeTab !== 'vector-rag'}>
+              <TabErrorBoundary tabKey="vector-rag"><Suspense fallback={<TabFallback />}>
+                <VectorRAGInspector />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('query-federation') && (
+            <div style={{ display: activeTab === 'query-federation' ? 'block' : 'none' }} aria-hidden={activeTab !== 'query-federation'}>
+              <TabErrorBoundary tabKey="query-federation"><Suspense fallback={<TabFallback />}>
+                <SQLStudio currentUser={currentUser} initialMode="federated" onNavigateTab={handleNav} />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('data-mesh') && (
+            <div style={{ display: activeTab === 'data-mesh' ? 'block' : 'none' }} aria-hidden={activeTab !== 'data-mesh'}>
+              <TabErrorBoundary tabKey="data-mesh"><Suspense fallback={<TabFallback />}>
+                <DataMeshStudio />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('anomaly-rca') && (
+            <div style={{ display: activeTab === 'anomaly-rca' ? 'block' : 'none' }} aria-hidden={activeTab !== 'anomaly-rca'}>
+              <TabErrorBoundary tabKey="anomaly-rca"><Suspense fallback={<TabFallback />}>
+                <AnomalyRCASuite />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
+          {visitedTabs.has('access-control') && (
+            <div style={{ display: activeTab === 'access-control' ? 'block' : 'none' }} aria-hidden={activeTab !== 'access-control'}>
+              <TabErrorBoundary tabKey="access-control"><Suspense fallback={<TabFallback />}>
+                <ABACSecurityStudio />
+              </Suspense></TabErrorBoundary>
+            </div>
+          )}
           {visitedTabs.has('scratchpad') && (
             <div style={{ display: activeTab === 'scratchpad' ? 'block' : 'none' }} aria-hidden={activeTab !== 'scratchpad'}>
               <TabErrorBoundary tabKey="scratchpad"><Suspense fallback={<TabFallback />}>
-                <SqlScratchpad currentUser={currentUser} />
+                <SQLStudio currentUser={currentUser} initialMode="direct" onNavigateTab={handleNav} />
               </Suspense></TabErrorBoundary>
             </div>
           )}
@@ -1470,7 +2072,7 @@ const App: React.FC = () => {
               aria-hidden={activeTab !== 'playground'}
             >
               <Suspense fallback={<TabFallback />}>
-                <AIChatPlayground currentUser={currentUser} forceFullPage={chatFullPageRequest} />
+                <AIChatPlayground currentUser={currentUser} forceFullPage={chatFullPageRequest} isActive={activeTab === 'playground'} />
               </Suspense>
             </div>
           )}
@@ -1482,10 +2084,15 @@ const App: React.FC = () => {
       {/* Changelog Modal */}
       {showChangelog && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-dropdown max-w-2xl w-full p-6 space-y-4 animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Release Changelog"
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-dropdown max-w-2xl w-full p-6 space-y-4 animate-fade-in"
+          >
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-650 dark:text-indigo-400 flex items-center justify-center font-bold">
+                <div className="h-8 w-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
                   🚀
                 </div>
                 <div>
@@ -1493,7 +2100,12 @@ const App: React.FC = () => {
                   <p className="text-xs text-slate-400">Track the latest upgrades and new features</p>
                 </div>
               </div>
-              <button onClick={() => setShowChangelog(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+              <button
+                onClick={() => setShowChangelog(false)}
+                aria-label="Close changelog"
+                title="Close changelog"
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+              >
                 <X size={16} />
               </button>
             </div>
@@ -1502,7 +2114,7 @@ const App: React.FC = () => {
               {/* Version 1.1.0 */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                  <span className="bg-indigo-50 text-indigo-755 dark:bg-indigo-950/40 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.1.0</span>
+                  <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.1.0</span>
                   <span className="text-[11px] text-slate-400 font-medium">June 2026 (Active)</span>
                 </div>
                 <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">Parallel Execution & Fast-Fail Comparative Checksums</h4>
@@ -1516,7 +2128,7 @@ const App: React.FC = () => {
               {/* Version 1.0.0 */}
               <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-4">
                 <div className="flex items-center gap-2">
-                  <span className="bg-slate-100 text-slate-650 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-750 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.0.0</span>
+                  <span className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 rounded-full text-[10px] font-bold">v1.0.0</span>
                   <span className="text-[11px] text-slate-400 font-medium">May 2026</span>
                 </div>
                 <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">Initial SaaS Release</h4>
@@ -1529,7 +2141,7 @@ const App: React.FC = () => {
             </div>
             
             <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
-              <button onClick={() => setShowChangelog(false)} className="bg-blue-600 hover:bg-blue-755 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-colors">
+              <button onClick={() => setShowChangelog(false)} className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-colors">
                 Close
               </button>
             </div>
@@ -1544,6 +2156,16 @@ const App: React.FC = () => {
         </Suspense>
       )}
 
+      {/* Interactive Guided Tour Guide */}
+      <InteractiveTourGuide
+        isOpen={tourOpen}
+        onClose={() => setTourOpen(false)}
+        onNavigateTab={(tab: string) => {
+          handleNav(tab as Tab);
+          setTourOpen(false);
+        }}
+      />
+
       {/* Onboarding */}
       {showOnboarding && (
         <Suspense fallback={null}>
@@ -1557,7 +2179,12 @@ const App: React.FC = () => {
       {/* Global error dialog */}
       {globalError && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-dropdown max-w-lg w-full p-6 space-y-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="System Error"
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-dropdown max-w-lg w-full p-6 space-y-4"
+          >
             <div className="flex items-center gap-3 text-red-600">
               <AlertTriangle size={22} />
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">System Error</h3>
@@ -1652,15 +2279,11 @@ const App: React.FC = () => {
         </Suspense>
       )}
 
-      {/* Multiplayer Cursors */}
-      <Suspense fallback={null}>
-        <MultiplayerCursors currentUser={currentUser} />
-      </Suspense>
-
-      {/* Floating AI Chat Widget — visible on every page */}
-      {currentUser && chatWidgetVisible && (
+      {/* Floating AI Copilot Trigger — unified with canonical AI Copilot Drawer */}
+      {currentUser && chatWidgetVisible && activeTab !== 'playground' && (
         <Suspense fallback={null}>
           <FloatingChatWidget
+            onOpenDrawer={() => setAiDrawerOpen(true)}
             onNavigateToStudio={() => {
               setActiveTab('playground');
               localStorage.setItem('dequa_active_tab', 'playground');
@@ -1669,18 +2292,45 @@ const App: React.FC = () => {
             onHide={() => {
               setChatWidgetVisible(false);
               localStorage.setItem('dequa_chat_widget_visible', 'false');
-              toast.info('Chat assistant hidden', 'You can re-enable the chat assistant from the icon in the top header.');
+              toast.info('AI Copilot trigger hidden', 'You can re-open AI Copilot anytime via Cmd+J or the top header button.');
             }}
           />
         </Suspense>
       )}
+
+      {/* Omni-Present AI Assistant Drawer (Cmd+J / DEQ-101) */}
+      <OmniPresentAIDrawer
+        isOpen={aiDrawerOpen}
+        onClose={() => setAiDrawerOpen(false)}
+        activeTab={activeTab}
+        currentUser={currentUser}
+        environment={environment}
+        onNavigateTab={(tab: string) => {
+          setActiveTab(tab as Tab);
+          setAiDrawerOpen(false);
+        }}
+      />
+
+      {/* Pilot Feedback & Friction Logger Drawer (DEQ-502) */}
+      <PilotFeedbackDrawer
+        currentHub={activeTab}
+        currentPage={activeTab}
+        currentPersona={currentPersona}
+      />
+
+      {/* Guided Enterprise Demo Tour Overlay (DEQ-504) */}
+      <GuidedDemoTour
+        isOpen={guidedTourOpen}
+        onClose={() => setGuidedTourOpen(false)}
+        onNavigateTab={(tab: string) => setActiveTab(tab as Tab)}
+      />
 
       {/* Cookie Consent Banner (L7) */}
       {showCookieBanner && (
         <div className="fixed bottom-4 right-4 max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl p-4 z-[9999] flex flex-col gap-3 animate-fade-in">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-xs font-bold text-slate-850 dark:text-slate-200 flex items-center gap-1.5">
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <span className="text-base">🍪</span> Cookie Preferences
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">

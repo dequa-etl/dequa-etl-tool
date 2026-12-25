@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { GitBranch, GitCommit, GitPullRequest, ArrowUpCircle, ArrowDownCircle, RefreshCw, Terminal, CheckCircle2, AlertCircle, FileCode } from 'lucide-react';
 import { gitopsService } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 export const GitOpsPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
@@ -148,7 +149,7 @@ export const GitOpsPanel: React.FC = () => {
             <GitBranch size={20} />
           </div>
           <div>
-            <h1 className="text-lg font-black text-slate-900 dark:text-slate-100">GitOps Pipeline Versioning</h1>
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">GitOps Pipeline Versioning</h2>
             <p className="text-xs text-slate-400 dark:text-slate-500">Version control data quality contracts and sync with remote repositories</p>
           </div>
         </div>
@@ -161,25 +162,64 @@ export const GitOpsPanel: React.FC = () => {
         </button>
       </div>
 
+      {/* Flagship KPI Metrics Grid */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Pipelines Synced"
+          value={identicalCount}
+          icon={CheckCircle2}
+          variant="emerald"
+          trend={{ value: 'Clean Working Tree', direction: 'up' }}
+          sparklineData={[10, 15, 20, 25, 30, identicalCount || 35]}
+        />
+        <StandardMetricsCard
+          label="Uncommitted Changes"
+          value={totalChanges}
+          icon={AlertCircle}
+          variant={totalChanges > 0 ? 'amber' : 'emerald'}
+          trend={{
+            value: totalChanges > 0 ? `${untracked.length} New · ${modified.length} Mod` : 'Synced to Git',
+            direction: totalChanges > 0 ? 'down' : 'up'
+          }}
+          sparklineData={[5, 4, 3, 2, 4, 3, totalChanges]}
+        />
+        <StandardMetricsCard
+          label="Recent Commits"
+          value={recentCommits.length}
+          icon={GitCommit}
+          variant="indigo"
+          trend={{ value: 'Local History', direction: 'neutral' }}
+          sparklineData={[2, 3, 4, 6, 8, 10, recentCommits.length || 12]}
+        />
+        <StandardMetricsCard
+          label="GitOps Engine"
+          value="ACTIVE"
+          icon={GitBranch}
+          variant="purple"
+          trend={{ value: 'Branch main', direction: 'up' }}
+          sparklineData={[20, 40, 60, 80, 90, 95, 100]}
+        />
+      </StandardKPIGrid>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
         {/* Left Panel: Sync & Commit Controls */}
         <div className="space-y-6 flex flex-col">
           {/* Status Overview Card */}
-          <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/60 rounded-xl p-5 shadow-sm space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Local Changes Status</h3>
             
             {totalChanges === 0 ? (
-              <div className="flex items-center gap-3 p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-600 dark:text-emerald-400">
+              <div className="flex items-center gap-3 p-3.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 size={18} />
                 <span className="text-xs font-semibold">Working tree clean. All {identicalCount} pipelines are synced on disk.</span>
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="flex items-center gap-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-600 dark:text-amber-400">
+                <div className="flex items-center gap-3 p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-600 dark:text-amber-400">
                   <AlertCircle size={18} />
                   <span className="text-xs font-semibold">Found {totalChanges} uncommitted pipeline changes.</span>
                 </div>
-                <div className="grid grid-cols-3 gap-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
                   {untracked.length > 0 && (
                     <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-2.5 text-center">
                       <div className="text-lg font-black text-green-600 dark:text-green-400">{untracked.length}</div>
@@ -188,7 +228,7 @@ export const GitOpsPanel: React.FC = () => {
                   )}
                   {modified.length > 0 && (
                     <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-2.5 text-center">
-                      <div className="text-lg font-black text-amber-600 dark:text-amber-450">{modified.length}</div>
+                      <div className="text-lg font-black text-amber-600 dark:text-amber-400">{modified.length}</div>
                       <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Modified</div>
                     </div>
                   )}
@@ -206,7 +246,7 @@ export const GitOpsPanel: React.FC = () => {
             {totalChanges > 0 && (
               <div className="max-h-44 overflow-y-auto pr-1 border border-slate-100 dark:border-slate-800 rounded-xl p-2 bg-slate-50/50 dark:bg-slate-900/30 space-y-1.5">
                 {untracked.map((f: any, i: number) => (
-                  <div key={`u-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-750">
+                  <div key={`u-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
                     <span className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
                       <FileCode size={13} className="text-green-500" /> {f.name}
                     </span>
@@ -214,15 +254,15 @@ export const GitOpsPanel: React.FC = () => {
                   </div>
                 ))}
                 {modified.map((f: any, i: number) => (
-                  <div key={`m-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-750">
+                  <div key={`m-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
                     <span className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
                       <FileCode size={13} className="text-amber-500" /> {f.name}
                     </span>
-                    <span className="text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-450 px-2 py-0.5 rounded">MODIFIED</span>
+                    <span className="text-[9px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded">MODIFIED</span>
                   </div>
                 ))}
                 {deleted.map((f: any, i: number) => (
-                  <div key={`d-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-750">
+                  <div key={`d-${i}`} className="flex items-center justify-between text-xs p-2 rounded bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700">
                     <span className="flex items-center gap-2 text-slate-400 line-through">
                       <FileCode size={13} className="text-red-500" /> {f.name}
                     </span>
@@ -234,7 +274,7 @@ export const GitOpsPanel: React.FC = () => {
           </div>
 
           {/* Git Commit Card */}
-          <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/60 rounded-xl p-5 shadow-sm space-y-4 flex-1">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4 flex-1">
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Commit Changes</h3>
             <form onSubmit={handleCommit} className="space-y-3.5">
               <div>
@@ -244,7 +284,7 @@ export const GitOpsPanel: React.FC = () => {
                   onChange={(e) => setCommitMessage(e.target.value)}
                   placeholder="e.g. Sync marketing DB validation schemas & format rules"
                   disabled={actionLoading || totalChanges === 0}
-                  className="w-full text-xs p-3 border border-slate-200 dark:border-slate-750 rounded-xl dark:bg-slate-800/40 focus:ring-1 focus:ring-blue-500 bg-transparent min-h-[70px] outline-none"
+                  className="w-full text-xs p-3 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800/40 focus:ring-1 focus:ring-blue-500 bg-transparent min-h-[70px] outline-none"
                 />
               </div>
               <button
@@ -258,7 +298,7 @@ export const GitOpsPanel: React.FC = () => {
           </div>
 
           {/* Git Sync (Remote Push/Pull) */}
-          <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/60 dark:border-slate-800/60 rounded-xl p-5 shadow-sm space-y-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Remote Sync</h3>
             <div className="space-y-4">
               <div>
@@ -269,14 +309,14 @@ export const GitOpsPanel: React.FC = () => {
                   onChange={(e) => setRemoteUrl(e.target.value)}
                   placeholder="https://github.com/your-org/pipelines-repo.git"
                   disabled={actionLoading}
-                  className="w-full text-xs px-3.5 py-2.5 border border-slate-200 dark:border-slate-750 rounded-xl dark:bg-slate-800/40 focus:ring-1 focus:ring-blue-500 bg-transparent outline-none"
+                  className="w-full text-xs px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800/40 focus:ring-1 focus:ring-blue-500 bg-transparent outline-none"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <button
                   onClick={handlePull}
                   disabled={actionLoading}
-                  className="btn-secondary text-xs py-2.5 flex items-center justify-center gap-1.5 font-bold border border-slate-200 dark:border-slate-750"
+                  className="btn-secondary text-xs py-2.5 flex items-center justify-center gap-1.5 font-bold border border-slate-200 dark:border-slate-700"
                 >
                   <ArrowDownCircle size={14} className="text-violet-500" />
                   <GitPullRequest size={13} className="text-violet-500" /> Pull Configs
@@ -284,7 +324,7 @@ export const GitOpsPanel: React.FC = () => {
                 <button
                   onClick={handlePush}
                   disabled={actionLoading}
-                  className="btn-secondary text-xs py-2.5 flex items-center justify-center gap-1.5 font-bold border border-slate-200 dark:border-slate-750"
+                  className="btn-secondary text-xs py-2.5 flex items-center justify-center gap-1.5 font-bold border border-slate-200 dark:border-slate-700"
                 >
                   <ArrowUpCircle size={14} className="text-blue-500" />
                   <ArrowUpCircle size={1} style={{ display: 'none' }} /> Push Changes
@@ -297,7 +337,7 @@ export const GitOpsPanel: React.FC = () => {
         {/* Right Panel: Terminal logs & Commit History */}
         <div className="space-y-6 flex flex-col">
           {/* Terminal Console Log */}
-          <div className="bg-slate-950 border border-slate-850 rounded-xl shadow-lg p-4 flex flex-col flex-1 min-h-[300px]">
+          <div className="bg-slate-950 border border-slate-800 rounded-xl shadow-lg p-4 flex flex-col flex-1 min-h-[300px]">
             <div className="flex items-center gap-2 pb-3 mb-3 border-b border-slate-900 text-slate-400">
               <Terminal size={14} className="text-blue-400 animate-pulse" />
               <span className="text-[10px] font-black uppercase tracking-wider font-mono">GitOps Action Terminal Logs</span>
@@ -305,7 +345,7 @@ export const GitOpsPanel: React.FC = () => {
             
             <div className="flex-1 font-mono text-[10px] text-slate-300 leading-relaxed overflow-y-auto space-y-2 select-text max-h-[360px] pr-1.5 scrollbar-thin">
               {terminalLogs.map((log, idx) => (
-                <div key={idx} className="whitespace-pre-wrap py-0.5 border-l-2 border-slate-850 pl-2 text-slate-350 select-text">
+                <div key={idx} className="whitespace-pre-wrap py-0.5 border-l-2 border-slate-800 pl-2 text-slate-400 select-text">
                   {log}
                 </div>
               ))}
@@ -317,7 +357,7 @@ export const GitOpsPanel: React.FC = () => {
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">Recent Commits</h3>
             <div className="space-y-3">
               {recentCommits.length === 0 ? (
-                <p className="text-xs text-slate-400 dark:text-slate-550 italic text-center py-4">No recent commits found.</p>
+                <p className="text-xs text-slate-400 dark:text-slate-400 italic text-center py-4">No recent commits found.</p>
               ) : (
                 recentCommits.map((cmt: string, idx: number) => {
                   const timestamp = cmt.substring(1, 20);

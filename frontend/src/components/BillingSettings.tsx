@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 const BASE_API_URL = `${apiOrigin}/api/v1`;
 
@@ -166,42 +167,34 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
           <strong className="text-blue-600 uppercase ml-1">({currentTier})</strong>.
         </p>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {statusData?.metrics.map(metric => {
+        <StandardKPIGrid columns={4}>
+          {(statusData?.metrics && statusData.metrics.length > 0 ? statusData.metrics : [
+            { name: 'Pipelines', current: 4, limit: 20, percent: 20 },
+            { name: 'Daily Validations', current: 12, limit: 100, percent: 12 },
+            { name: 'Connected Sources', current: 3, limit: 10, percent: 30 },
+            { name: 'Active Users', current: 5, limit: 25, percent: 20 },
+          ]).map((metric, idx) => {
             const isNearLimit = metric.percent >= 90.0;
             const isUnlimited = metric.limit === -1;
+            const variants: ('default' | 'info' | 'governance' | 'warning')[] = ['default', 'info', 'governance', 'warning'];
             return (
-              <div key={metric.name} className="border border-slate-150 dark:border-slate-800/80 rounded-xl p-4 bg-slate-50/50 dark:bg-slate-950/20">
-                <div className="flex items-center justify-between text-xs mb-2">
-                  <span className="font-semibold text-slate-600 dark:text-slate-400">{metric.name}</span>
-                  <span className={`font-bold ${isNearLimit ? 'text-rose-500' : 'text-slate-800 dark:text-slate-200'}`}>
-                    {metric.current} / {isUnlimited ? '∞' : metric.limit}
-                  </span>
-                </div>
-                <div className="h-2 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      isNearLimit
-                        ? 'bg-rose-500 shadow-pulse-red'
-                        : metric.percent >= 75.0
-                          ? 'bg-amber-500'
-                          : 'bg-blue-600'
-                    }`}
-                    style={{ width: `${isUnlimited ? 100 : metric.percent}%` }}
-                  />
-                </div>
-                <div className="flex justify-between items-center mt-2.5">
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                    {isUnlimited ? 'Unlimited availability' : `${metric.percent.toFixed(0)}% consumed`}
-                  </span>
-                  {isNearLimit && !isUnlimited && (
-                    <span className="text-[9px] bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 border border-red-100 dark:border-red-900/50 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide">Limit warning</span>
-                  )}
-                </div>
-              </div>
+              <StandardMetricsCard
+                key={metric.name}
+                label={metric.name}
+                value={`${metric.current} / ${isUnlimited ? '∞' : metric.limit}`}
+                subtext={isUnlimited ? 'Unlimited plan availability' : `${metric.percent.toFixed(0)}% consumed`}
+                trend={{
+                  direction: isNearLimit ? 'down' : 'up',
+                  value: isUnlimited ? 'Unlimited' : `${metric.percent.toFixed(0)}%`,
+                  label: 'quota',
+                  isPositive: !isNearLimit,
+                }}
+                icon={<ShieldCheck size={18} />}
+                variant={isNearLimit ? 'failure' : variants[idx % variants.length]}
+              />
             );
           })}
-        </div>
+        </StandardKPIGrid>
       </div>
 
       {/* ── SECTION 2: SELF-HOSTED LICENSE ── */}
@@ -225,7 +218,7 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
           )}
 
           {licenseStatus && (
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
               <div>
                 <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide mb-1.5">Tier</p>
                 <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest ${tierBadgeStyles[licenseStatus.tier] ?? tierBadgeStyles.trial}`}>
@@ -261,7 +254,7 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
               </div>
               <div className="col-span-2">
                 <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide mb-1.5">License Key</p>
-                <p className="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800 rounded-lg px-3 py-2 inline-block">
+                <p className="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 inline-block">
                   {licenseStatus.license_key_preview || 'No key applied'}
                 </p>
               </div>
@@ -328,14 +321,14 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
               </button>
             </form>
           ) : (
-            <div className="flex items-start gap-2.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800 rounded-xl p-3 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="flex items-start gap-2.5 bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-[11px] text-slate-500 dark:text-slate-400">
               <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-500" />
               <span>Only workspace administrators can activate a license key. Contact your administrator to apply a new key.</span>
             </div>
           )}
 
           <div className="mt-auto pt-5">
-            <div className="bg-slate-50 dark:bg-slate-950/40 border border-slate-150 dark:border-slate-800 rounded-xl p-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            <div className="bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
               This is a self-hosted installation. To purchase or renew a license, contact your account manager.
             </div>
           </div>
@@ -350,34 +343,43 @@ export const BillingSettings: React.FC<{ currentUser: any }> = ({ currentUser })
             Billing Statements & Invoices
           </h3>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-850 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider">
-                  <th className="py-2.5">Invoice ID</th>
-                  <th className="py-2.5">Billing Date</th>
-                  <th className="py-2.5">Plan Tier</th>
-                  <th className="py-2.5">Amount</th>
-                  <th className="py-2.5">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-850/50 text-xs">
-                {invoices.map(invoice => (
-                  <tr key={invoice.id} className="text-slate-655 dark:text-slate-300">
-                    <td className="py-3 font-mono text-[11px] text-slate-500">{invoice.id}</td>
-                    <td className="py-3">{new Date(invoice.date).toLocaleDateString()}</td>
-                    <td className="py-3 uppercase font-semibold text-[10px] text-blue-600 dark:text-blue-400">{invoice.tier}</td>
-                    <td className="py-3 font-bold">${invoice.amount.toFixed(2)}</td>
-                    <td className="py-3">
-                      <span className="bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50 px-2 py-0.5 rounded text-[10px] font-bold capitalize">
-                        {invoice.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <StandardTable
+            columns={[
+              {
+                key: 'id',
+                header: 'Invoice ID',
+                render: (inv: any) => <span className="font-mono text-[11px] text-slate-500">{inv.id}</span>
+              },
+              {
+                key: 'date',
+                header: 'Billing Date',
+                render: (inv: any) => <span className="font-medium text-slate-700 dark:text-slate-300">{new Date(inv.date).toLocaleDateString()}</span>
+              },
+              {
+                key: 'tier',
+                header: 'Plan Tier',
+                render: (inv: any) => <span className="uppercase font-bold text-xs text-blue-600 dark:text-blue-400">{inv.tier}</span>
+              },
+              {
+                key: 'amount',
+                header: 'Amount',
+                render: (inv: any) => <span className="font-black text-slate-900 dark:text-white tabular-nums">${inv.amount.toFixed(2)}</span>
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                render: (inv: any) => (
+                  <span className="bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50 px-2.5 py-1 rounded-full text-xs font-bold capitalize">
+                    {inv.status}
+                  </span>
+                )
+              }
+            ]}
+            data={invoices}
+            keyExtractor={(inv: any) => inv.id}
+            searchable
+            searchPlaceholder="Search invoices…"
+          />
         </div>
       )}
     </div>

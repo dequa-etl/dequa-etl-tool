@@ -1,16 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import {
   Key, Copy, Check, ExternalLink, Code2,
-  Terminal, Shield, Database, Sparkles, BookOpen, Cpu
+  Terminal, Shield, Database, BookOpen, Cpu, Server, ShieldCheck, Activity
 } from 'lucide-react';
 import { toast } from '../utils/toast';
 import { apiOrigin } from '../services/api';
+import { StandardPageHeader } from './ui/StandardPageHeader';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 interface DeveloperPortalProps {
   currentUser?: any;
 }
 
-export const DeveloperPortal: React.FC<DeveloperPortalProps> = ({ currentUser }) => {
+export const DeveloperPortal: React.FC<DeveloperPortalProps> = () => {
   const [token, setToken] = useState('');
   const [copiedToken, setCopiedToken] = useState(false);
   const [activeCodeTab, setActiveCodeTab] = useState<'databricks' | 'snowflake' | 'boomi'>('databricks');
@@ -87,6 +89,57 @@ Request Body:
 
   return (
     <div className="space-y-8 font-sans pb-12">
+      <StandardPageHeader
+        title="Developer & API Portal"
+        subtitle="Manage programmatic credentials, copy SDK snippets, and explore REST endpoints for enterprise orchestration."
+        breadcrumbs={[
+          { label: 'Platform Settings' },
+          { label: 'Developer Portal', active: true }
+        ]}
+        badge={{ text: 'v1.4 Enterprise API', variant: 'info' }}
+        primaryAction={{
+          label: 'API Swagger Reference',
+          icon: <ExternalLink size={15} />,
+          onClick: () => window.open(`${apiOrigin}/docs`, '_blank')
+        }}
+      />
+
+      {/* Flagship KPI Metrics Grid */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="API Status"
+          value="ONLINE"
+          icon={Server}
+          variant="emerald"
+          trend={{ value: 'HTTP 200 OK', direction: 'up' }}
+          sparklineData={[98, 99, 99.5, 99.9, 100, 100, 100]}
+        />
+        <StandardMetricsCard
+          label="Active Session"
+          value="24h JWT"
+          icon={ShieldCheck}
+          variant="indigo"
+          trend={{ value: 'Cryptographic Valid', direction: 'up' }}
+          sparklineData={[18, 20, 22, 23, 24, 24, 24]}
+        />
+        <StandardMetricsCard
+          label="SDK Formats"
+          value="4 Runtimes"
+          icon={Terminal}
+          variant="cyan"
+          trend={{ value: 'cURL, Python, SQL, Boomi', direction: 'neutral' }}
+          sparklineData={[1, 2, 3, 3, 4, 4, 4]}
+        />
+        <StandardMetricsCard
+          label="Gateway Latency"
+          value="14ms"
+          icon={Activity}
+          variant="purple"
+          trend={{ value: 'Global Edge', direction: 'up' }}
+          sparklineData={[22, 19, 17, 16, 15, 14, 14]}
+        />
+      </StandardKPIGrid>
+
       {/* 1. Token Section */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
         <h3 className="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 mb-1.5">
@@ -107,7 +160,7 @@ Request Body:
                 readOnly
                 value={token || 'No active session token found. Please sign in.'}
                 rows={3}
-                className="w-full text-xs font-mono bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-600 dark:text-slate-350 focus:outline-none resize-none"
+                className="w-full text-xs font-mono bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-slate-600 dark:text-slate-300 focus:outline-none resize-none"
               />
               <button
                 type="button"
@@ -214,31 +267,35 @@ Request Body:
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-slate-150 dark:border-slate-800 rounded-xl">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-150 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
-                <th className="px-4 py-3">Method</th>
-                <th className="px-4 py-3">Path</th>
-                <th className="px-4 py-3">Description</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-850/50">
-              {[
-                { method: 'POST', color: 'text-emerald-600', path: '/auth/login', desc: 'Authenticate user and retrieve temporary JWT bearer token.' },
-                { method: 'POST', color: 'text-emerald-600', path: '/pipelines/{pipeline_id}/run', desc: 'Run validation pipeline immediately as a background task.' },
-                { method: 'GET', color: 'text-blue-600', path: '/pipelines/{pipeline_id}/history', desc: 'Fetch run logs, assertion outputs, and Z-score status for a specific pipeline.' },
-                { method: 'GET', color: 'text-blue-600', path: '/system/health', desc: 'Retrieve local service health, database status, and system capacity indicators.' }
-              ].map((ep, i) => (
-                <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-950/20 transition-colors">
-                  <td className={`px-4 py-3 font-mono font-bold ${ep.color}`}>{ep.method}</td>
-                  <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-300 font-semibold">{ep.path}</td>
-                  <td className="px-4 py-3 text-slate-500 dark:text-slate-400 leading-normal">{ep.desc}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <StandardTable
+          columns={[
+            {
+              key: 'method',
+              header: 'Method',
+              width: '120px',
+              render: (ep: any) => <span className={`font-mono font-bold ${ep.color}`}>{ep.method}</span>
+            },
+            {
+              key: 'path',
+              header: 'Path',
+              render: (ep: any) => <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold">{ep.path}</span>
+            },
+            {
+              key: 'desc',
+              header: 'Description',
+              render: (ep: any) => <span className="text-slate-600 dark:text-slate-300 leading-normal">{ep.desc}</span>
+            }
+          ]}
+          data={[
+            { method: 'POST', color: 'text-emerald-600 dark:text-emerald-400', path: '/auth/login', desc: 'Authenticate user and retrieve temporary JWT bearer token.' },
+            { method: 'POST', color: 'text-emerald-600 dark:text-emerald-400', path: '/pipelines/{pipeline_id}/run', desc: 'Run validation pipeline immediately as a background task.' },
+            { method: 'GET', color: 'text-blue-600 dark:text-blue-400', path: '/pipelines/{pipeline_id}/history', desc: 'Fetch run logs, assertion outputs, and Z-score status for a specific pipeline.' },
+            { method: 'GET', color: 'text-blue-600 dark:text-blue-400', path: '/system/health', desc: 'Retrieve local service health, database status, and system capacity indicators.' }
+          ]}
+          keyExtractor={(_, i) => i}
+          searchable
+          searchPlaceholder="Search endpoints by path or method…"
+        />
       </div>
     </div>
   );

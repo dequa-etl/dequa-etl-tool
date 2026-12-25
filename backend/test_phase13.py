@@ -2,12 +2,20 @@ import os
 import sys
 from datetime import datetime
 
+import pytest
+
 # Add app directory to Python path
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__))))
 
 from app.database.session import SessionLocal
 from app.services import git_service, observability_intelligence
 from app.database import models
+
+@pytest.fixture
+def db():
+    session = SessionLocal()
+    yield session
+    session.close()
 
 def test_gitops_service(db):
     print("--- Testing GitOps Service ---")

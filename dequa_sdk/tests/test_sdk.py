@@ -91,7 +91,8 @@ def test_dbt_manifest_parser(tmp_path):
             }
         }
     }
-    manifest_file.write_text(pd.io.json.dumps(manifest_data))
+    import json
+    manifest_file.write_text(json.dumps(manifest_data))
 
     parser = DbtManifestParser(manifest_path=str(manifest_file))
     models = parser.extract_models()

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "dequa-etl": {
+      "command": "python",
+      "args": ["-m", "app.mcp.cli"],
+      "cwd": "c:/Users/velmo/Application/Dequa-ETL-Tool/backend",
+      "env": {
+        "PYTHONPATH": "c:/Users/velmo/Application/Dequa-ETL-Tool/backend"
+      }
+    }
+  }
+}
+

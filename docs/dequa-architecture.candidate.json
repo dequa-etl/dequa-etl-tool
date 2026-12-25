@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Dequa ETL Validation SaaS — Runtime Architecture",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/dequa-etl/dequa-etl-tool.git",
+      "revision": "5ad6d04609cd840a85200c70542ba89848f2b50b"
+    },
+    "viewBox": [1320, 820],
+    "views": [
+      { "id": "primary-path", "label": "Primary run path", "focus": ["users", "api", "queue", "engine", "data", "db"], "note": "A pipeline validation run from the UI edge to durable results." },
+      { "id": "ai-sidecar", "label": "AI agents", "focus": ["engine", "agents", "llm"], "note": "Root-cause analysis for failed runs through CrewAI agents." },
+      { "id": "control-plane", "label": "Control plane", "focus": ["sched", "queue", "redis", "intg", "api"], "note": "Scheduling, task dispatch, and external SDK/CLI access." }
+    ]
+  },
+  "components": [
+    { "id": "users", "type": "frontend", "label": "React SPA", "sublabel": "React 18 / Vite", "pos": [30, 340], "size": [150, 60], "tag": "browser", "sources": [{ "path": "frontend/src/App.tsx", "label": "app shell" }] },
+    { "id": "api", "type": "backend", "label": "FastAPI Core", "sublabel": "REST + GraphQL", "pos": [250, 340], "size": [150, 60], "tag": "50+ routers", "sources": [{ "path": "backend/app/main.py", "label": "app" }, { "path": "backend/app/api/router.py", "label": "routers" }] },
+    { "id": "queue", "type": "backend", "label": "Task Queue", "sublabel": "Workers / Celery", "pos": [470, 340], "size": [150, 60], "tag": "2 jobs/tenant", "sources": [{ "path": "backend/app/core/task_queue.py", "label": "dispatch" }] },
+    { "id": "engine", "type": "backend", "label": "Validation Engine", "sublabel": "DuckDB recon", "pos": [690, 340], "size": [170, 60], "tag": "core", "sources": [{ "path": "backend/app/services/validation_engine.py", "label": "execution" }] },
+    { "id": "db", "type": "database", "label": "PostgreSQL 15", "sublabel": "persistence", "pos": [920, 340], "size": [150, 60], "sources": [{ "path": "docker-compose.yml", "label": "postgres" }] },
+    { "id": "redis", "type": "database", "label": "Redis 7", "sublabel": "broker / cache", "pos": [470, 140], "size": [140, 60] },
+    { "id": "cdc", "type": "messagebus", "label": "Kafka CDC", "sublabel": "Connect + Schema Reg", "pos": [920, 140], "size": [170, 60], "tag": "Debezium", "sources": [{ "path": "backend/app/services/cdc_service.py", "label": "connectors" }] },
+    { "id": "data", "type": "external", "label": "Source / Target Data", "sublabel": "customer systems", "pos": [690, 40], "size": [170, 60], "tag": "SQL / Cloud / Files", "sources": [{ "path": "backend/app/database/models.py", "label": "connections" }] },
+    { "id": "sched", "type": "backend", "label": "APScheduler", "sublabel": "cron / intervals", "pos": [470, 560], "size": [150, 60], "sources": [{ "path": "backend/app/services/scheduler_service.py", "label": "scheduler" }] },
+    { "id": "agents", "type": "backend", "label": "AI Agents", "sublabel": "CrewAI workflows", "pos": [690, 560], "size": [170, 60], "tag": "RCA / copilot", "sources": [{ "path": "backend/app/agents/crew.py", "label": "crew" }] },
+    { "id": "llm", "type": "external", "label": "LLM Providers", "sublabel": "Ollama / OpenAI / Gemini", "pos": [1100, 700], "size": [170, 60], "tag": "external", "sources": [{ "path": "backend/app/agents/agents.py", "label": "providers" }] },
+    { "id": "intg", "type": "external", "label": "External Integrations", "sublabel": "SDK / CLI / Airflow / dbt", "pos": [250, 700], "size": [180, 60], "sources": [{ "path": "dequa_sdk/client.py", "label": "SDK" }, { "path": "cli/dequa_cli/main.py", "label": "CLI" }] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Dequa SaaS Cloud", "wraps": ["api", "sched", "queue", "engine", "agents", "db", "redis", "cdc"] },
+    { "kind": "security-group", "label": "Trusted control plane", "wraps": ["api", "sched", "queue", "engine", "agents"] }
+  ],
+  "connections": [
+    { "id": "users-api", "from": "users", "to": "api", "label": "HTTPS / JSON", "variant": "emphasis", "fromSide": "right", "toSide": "left" },
+    { "id": "api-queue", "from": "api", "to": "queue", "label": "enqueue run", "variant": "emphasis", "fromSide": "right", "toSide": "left" },
+    { "id": "queue-engine", "from": "queue", "to": "engine", "label": "execute job", "variant": "emphasis", "fromSide": "right", "toSide": "left" },
+    { "id": "engine-data", "from": "engine", "to": "data", "label": "read & compare", "variant": "security", "fromSide": "top", "toSide": "bottom" },
+    { "id": "engine-db", "from": "engine", "to": "db", "label": "write results", "variant": "emphasis", "fromSide": "right", "toSide": "left", "labelDy": 54 },
+    { "id": "engine-agents", "from": "engine", "to": "agents", "label": "RCA on failure", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "labelDy": 24 },
+    { "id": "agents-llm", "from": "agents", "to": "llm", "label": "LLM inference", "fromSide": "right", "toSide": "top" },
+    { "id": "sched-queue", "from": "sched", "to": "queue", "label": "scheduled trigger", "fromSide": "top", "toSide": "bottom" },
+    { "id": "redis-queue", "from": "redis", "to": "queue", "label": "broker", "variant": "dashed", "fromSide": "bottom", "toSide": "top" },
+    { "id": "intg-api", "from": "intg", "to": "api", "label": "SDK / CLI / keys", "variant": "dashed", "fromSide": "top", "toSide": "bottom" },
+    { "id": "cdc-data", "from": "cdc", "to": "data", "label": "capture changes" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Primary run path", "items": ["UI or SDK triggers a run -> job row -> background worker", "Validation engine streams source & target into DuckDB", "Vectorised JOIN detects orphans and value mismatches", "Metrics, mismatches, and CSVs persisted to PostgreSQL"] },
+    { "dot": "emerald", "title": "AI agents", "items": ["CrewAI root-cause analysis on failed runs", "Natural-language pipeline authoring and data copilot", "Rule-based SQL patch generator for self-healing", "Configurable Ollama / OpenAI / Gemini / Anthropic backends"] },
+    { "dot": "violet", "title": "Data plane", "items": ["SQL push-down + DuckDB in-memory full reconciliation", "Optional PySpark and S3 / Blob / GCS file engines", "Kafka + Debezium CDC, Schema Registry, DLQ streaming", "Lakehouse (Iceberg / Delta) inspection and lineage"] },
+    { "dot": "amber", "title": "External integrations", "items": ["Python SDK, CLI, Airflow operator, dbt manifest import", "SMTP email, Slack webhooks, Jira / ServiceNow tickets", "HashiCorp Vault for secret management", "API CRUD plus FinOps and BI validation against external systems"] },
+    { "dot": "rose", "title": "Trust & security", "items": ["JWT auth, 2FA, OAuth, and per-tenant license guard", "Rate limiting, IP allowlist, security headers middleware", "Per-tenant concurrency cap on background workers", "PII masking and privacy filter on API responses"] }
+  ]
+}

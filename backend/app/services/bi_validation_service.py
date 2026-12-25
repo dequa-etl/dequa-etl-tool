@@ -30,7 +30,7 @@ def _extract_metric_total(data_list: List[Dict[str, Any]], col_name: str) -> flo
                 pass
     if has_numeric:
         return total
-    return float(len(data_list))
+    return 0.0
 
 def compare_bi_datasets(
     warehouse_data: List[Dict[str, Any]],

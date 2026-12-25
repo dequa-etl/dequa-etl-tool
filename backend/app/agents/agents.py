@@ -1,5 +1,12 @@
-from crewai import Agent, LLM
+try:
+    from crewai import Agent, LLM
+    HAS_CREWAI = True
+except ImportError:
+    Agent = LLM = None
+    HAS_CREWAI = False
+
 from app.core.config import settings
+from app.services.model_eval_service import validate_custom_url
 
 def get_llm(provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None, stream: bool = False) -> LLM:
     """
@@ -8,6 +15,15 @@ def get_llm(provider: str = None, api_key: str = None, model_name: str = None, c
     When stream=True, the LLM emits LLMStreamChunkEvent on the crewai event bus
     as tokens arrive, instead of only returning the full text at the end.
     """
+    if not HAS_CREWAI:
+        raise RuntimeError("crewai not installed - cannot get LLM")
+
+    # Re-validate at runtime (just before the LLM client consumes it) so a URL
+    # that was safe when persisted / tested cannot be rebound to an internal
+    # address later (DNS rebinding). Rejected: loopback/private/link-local/
+    # metadata hosts. This is a single choke point for every crewai consumer.
+    custom_url = validate_custom_url(custom_url)
+    
     llm_provider = provider.lower() if provider else settings.LLM_PROVIDER.lower()
 
     # Determine overrides. Standard mask/empty key string is treated as None
@@ -216,6 +232,10 @@ def build_custom_crewai_agent(custom_agent_model, provider: str = None, api_key:
     use_model = custom_agent_model.model_name or model_name
     use_key = custom_agent_model.api_key if (custom_agent_model.api_key and custom_agent_model.api_key != "••••••••") else api_key
     use_url = custom_agent_model.custom_api_url or custom_url
+    # Runtime SSRF guard for custom agent endpoints: DNS-rebinding proof check
+    # just before the URL is handed to the LLM client.
+    if use_url:
+        use_url = validate_custom_url(use_url)
     
     if use_model:
         if llm_provider_lower == "openai":

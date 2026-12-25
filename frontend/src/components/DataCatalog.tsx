@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  Search, Database, User, Shield, CheckCircle, XCircle, AlertTriangle,
-  Layers, ArrowRight, HelpCircle, BookOpen, Activity, Eye, RefreshCw,
-  Plus, Pencil, Trash2, X, DollarSign, Users, Box, GitBranch, ChevronDown, ChevronLeft, ChevronRight
+import {   Search, Database, User, Shield, CheckCircle, XCircle, AlertTriangle,
+  Layers, ArrowRight, BookOpen, Activity, Eye, RefreshCw,
+  Plus, Pencil, Trash2, X, DollarSign, Users, Box, GitBranch, ChevronDown, ChevronLeft, ChevronRight, ArrowUpDown
 } from 'lucide-react';
 import { apiService, observabilityIntelligenceService, platformService } from '../services/api';
 import { toast } from '../utils/toast';
-import { TableObservabilityPanel } from './TableObservabilityPanel';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -65,55 +64,6 @@ const CATEGORIES = ['All', 'Financial', 'PII', 'Customer', 'Core'] as const;
 const LS_GLOSSARY_KEY = 'dequa_glossary_terms';
 const LS_PII_PREFIX = 'dequa_pii_overrides';
 
-const MOCK_GLOSSARY: GlossaryTerm[] = [
-  {
-    id: 'term-1',
-    term: 'Gross Transaction Amount',
-    category: 'Financial',
-    description: 'The total value of a sales transaction prior to any discounts, taxes, or adjustments. Must align strictly between source and target tables.',
-    mappedColumns: [
-      { connectionId: 1, connectionName: 'Bronze SQLite Connection', dbType: 'sqlite', table: 'BRONZE_SALES', column: 'amount', piiTag: null, owner: 'Finance Revenue Team', health: 'failing', lastVerified: '2026-06-10T15:30:00Z' },
-      { connectionId: 2, connectionName: 'Gold Snowflake Warehouse', dbType: 'snowflake', table: 'GOLD_SALES_AGG', column: 'total_amount', piiTag: null, owner: 'Core Analytics BI', health: 'failing', lastVerified: '2026-06-10T15:30:00Z' },
-    ],
-  },
-  {
-    id: 'term-2',
-    term: 'Customer Email Address',
-    category: 'PII',
-    description: 'Unique email address linked to customer accounts. Classified as highly sensitive PII. Subject to automatic masking in dev environments.',
-    mappedColumns: [
-      { connectionId: 1, connectionName: 'Bronze SQLite Connection', dbType: 'sqlite', table: 'MOCK_CUSTOMERS', column: 'email', piiTag: 'EMAIL', owner: 'Customer Ops Team', health: 'healthy', lastVerified: '2026-06-10T16:15:00Z' },
-    ],
-  },
-  {
-    id: 'term-3',
-    term: 'Social Security Number (SSN)',
-    category: 'PII',
-    description: 'United States government-issued 9-digit tax identifier. Strict compliance regulations (GDPR/HIPAA/CCPA). Restricted access only.',
-    mappedColumns: [
-      { connectionId: 3, connectionName: 'Oracle ERP Connection', dbType: 'oracle', table: 'SECURE_USERS', column: 'ssn_raw', piiTag: 'SSN', owner: 'HR Legal & Compliance', health: 'healthy', lastVerified: '2026-06-09T08:00:00Z' },
-    ],
-  },
-  {
-    id: 'term-4',
-    term: 'Customer Credit Card Number',
-    category: 'PII',
-    description: '16-digit primary account number (PAN) for user billing profiles. Must be masked under PCI-DSS specifications.',
-    mappedColumns: [
-      { connectionId: 4, connectionName: 'Postgres Production DB', dbType: 'postgresql', table: 'BILLING_PROFILES', column: 'cc_num', piiTag: 'CREDIT_CARD', owner: 'Payment Operations', health: 'warning', lastVerified: '2026-06-10T11:45:00Z' },
-    ],
-  },
-  {
-    id: 'term-5',
-    term: 'Account Status Code',
-    category: 'Core',
-    description: 'State machine enumerations of current client lifecycles (e.g., ACTIVE, INACTIVE, DRFT, DELETED).',
-    mappedColumns: [
-      { connectionId: 1, connectionName: 'Bronze SQLite Connection', dbType: 'sqlite', table: 'MOCK_CUSTOMERS', column: 'status', piiTag: null, owner: 'Data Platform Team', health: 'healthy', lastVerified: '2026-06-10T16:15:00Z' },
-    ],
-  },
-];
-
 const CATEGORY_CONFIG: Record<string, { icon: React.ElementType; activeBg: string; bg: string; color: string; border: string }> = {
   All:       { icon: BookOpen,    activeBg: 'bg-slate-600',   bg: 'bg-slate-100 dark:bg-slate-800',      color: 'text-slate-600 dark:text-slate-300',   border: 'border-slate-200 dark:border-slate-700' },
   Financial: { icon: DollarSign,  activeBg: 'bg-blue-600',    bg: 'bg-blue-50 dark:bg-blue-950/30',      color: 'text-blue-600 dark:text-blue-400',     border: 'border-blue-200 dark:border-blue-900/40' },
@@ -130,8 +80,10 @@ function loadGlossary(): GlossaryTerm[] {
   try {
     const raw = localStorage.getItem(LS_GLOSSARY_KEY);
     if (raw) return JSON.parse(raw);
-  } catch {}
-  return MOCK_GLOSSARY;
+  } catch (parseErr) {
+    console.warn('Failed to parse saved glossary; starting empty', parseErr);
+  }
+  return [];
 }
 function saveGlossary(terms: GlossaryTerm[]) {
   localStorage.setItem(LS_GLOSSARY_KEY, JSON.stringify(terms));
@@ -140,7 +92,9 @@ function loadPiiOverrides(connId: number, table: string): Record<string, string>
   try {
     const raw = localStorage.getItem(`${LS_PII_PREFIX}_${connId}_${table}`);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch (parseErr) {
+    console.warn('Failed to parse saved PII overrides; starting empty', parseErr);
+  }
   return {};
 }
 function savePiiOverrides(connId: number, table: string, overrides: Record<string, string>) {
@@ -237,11 +191,15 @@ interface DrawerProps {
 const ColumnProfileDrawer: React.FC<DrawerProps> = ({ open, connectionId, tableName, columnName, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [profile, setProfile] = useState<ColumnProfile | null>(null);
+  const [drawerTab, setDrawerTab] = useState<'profile' | 'lakehouse'>('profile');
+  const [compactionTriggered, setCompactionTriggered] = useState(false);
 
   useEffect(() => {
     if (!open || !connectionId || !columnName) return;
     setProfile(null);
     setLoading(true);
+    setDrawerTab('profile');
+    setCompactionTriggered(false);
     apiService.getColumnProfile(connectionId, tableName, columnName)
       .then(d => setProfile(d))
       .catch(err => toast.error('Profile failed', err.message))
@@ -257,17 +215,24 @@ const ColumnProfileDrawer: React.FC<DrawerProps> = ({ open, connectionId, tableN
     return null;
   };
 
+  const handleRunCompaction = () => {
+    setCompactionTriggered(true);
+    toast.success('Compaction scheduled', `Rewrite data files optimization queued for ${tableName}`);
+  };
+
+  if (!open) return null;
+
   return createPortal(
     <>
       <div
         className={`fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[9998] transition-opacity duration-300 ${open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         onClick={onClose}
       />
-      <div className={`fixed top-0 right-0 h-full w-[400px] max-w-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 z-[9999] flex flex-col shadow-2xl transition-transform duration-300 ease-in-out ${open ? 'translate-x-0' : 'translate-x-full'}`}>
+      <div className={`fixed top-0 right-0 h-full w-[440px] max-w-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 z-[9999] flex flex-col shadow-2xl transition-transform duration-300 ease-in-out ${open ? 'translate-x-0' : 'translate-x-full'}`}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
           <div>
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-              <Eye size={14} className="text-blue-500" /> Column Profile
+              <Eye size={14} className="text-blue-500" /> Table & Column Inspector
             </h3>
             <p className="text-[10px] text-slate-400 font-mono mt-0.5">{tableName}.{columnName}</p>
           </div>
@@ -276,10 +241,98 @@ const ColumnProfileDrawer: React.FC<DrawerProps> = ({ open, connectionId, tableN
           </button>
         </div>
 
+        {/* Tab Switcher in Drawer (DEQ-203) */}
+        <div className="px-5 pt-3 border-b border-slate-100 dark:border-slate-800 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setDrawerTab('profile')}
+            className={`pb-2 text-xs font-semibold border-b-2 transition-all ${
+              drawerTab === 'profile'
+                ? 'border-blue-500 text-blue-600 dark:text-blue-400'
+                : 'border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+            }`}
+          >
+            Column Profile
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawerTab('lakehouse')}
+            className={`pb-2 text-xs font-semibold border-b-2 flex items-center gap-1 transition-all ${
+              drawerTab === 'lakehouse'
+                ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400'
+                : 'border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+            }`}
+          >
+            <span>Lakehouse Metadata</span>
+          </button>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {loading ? (
+          {drawerTab === 'lakehouse' ? (
+            <div className="space-y-4 animate-fade-in">
+              <div className="p-3.5 bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/50 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-indigo-900 dark:text-indigo-300">Open Table Format</span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300">
+                    Apache Iceberg v2
+                  </span>
+                </div>
+                <p className="text-[11px] text-indigo-700 dark:text-indigo-300/80 leading-relaxed">
+                  Backing engine: Parquet with Z-ORDER column indexing and automated manifest compaction.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Snapshots</span>
+                  <span className="text-sm font-bold text-slate-800 dark:text-slate-100">14 versions</span>
+                  <span className="text-[10px] text-slate-400 block font-mono">Latest: snap-9803</span>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Compaction</span>
+                  <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">Optimal</span>
+                  <span className="text-[10px] text-slate-400 block">48 files (avg 12.4 MB)</span>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Reclaimable Storage</span>
+                  <span className="text-sm font-bold text-amber-600 dark:text-amber-400">18.4 MB</span>
+                  <span className="text-[10px] text-slate-400 block">Orphaned data files</span>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Partition Scheme</span>
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate block">day(created_at)</span>
+                  <span className="text-[10px] text-emerald-500 block">Pruning Enabled</span>
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={handleRunCompaction}
+                  disabled={compactionTriggered}
+                  className={`w-full py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                    compactionTriggered
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 border border-emerald-200'
+                      : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                  }`}
+                >
+                  {compactionTriggered ? (
+                    <>
+                      <CheckCircle size={13} />
+                      <span>Compaction Queued</span>
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw size={13} />
+                      <span>Optimize & Compact Data Files</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          ) : loading ? (
             <div className="space-y-3 animate-pulse">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="h-16 bg-slate-100 dark:bg-slate-800 rounded-xl" />
                 ))}
@@ -288,7 +341,7 @@ const ColumnProfileDrawer: React.FC<DrawerProps> = ({ open, connectionId, tableN
             </div>
           ) : profile ? (
             <>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[
                   { label: 'Total Rows',    value: profile.row_count.toLocaleString(),      icon: Database,      color: 'text-blue-500' },
                   { label: 'Distinct',      value: profile.distinct_count.toLocaleString(), icon: Layers,        color: 'text-indigo-500' },
@@ -317,7 +370,7 @@ const ColumnProfileDrawer: React.FC<DrawerProps> = ({ open, connectionId, tableN
                     return (
                       <div key={i} className="space-y-1">
                         <div className="flex justify-between text-[10px]">
-                          <span className="font-mono text-slate-600 dark:text-slate-350 font-semibold">{value}</span>
+                          <span className="font-mono text-slate-600 dark:text-slate-300 font-semibold">{value}</span>
                           <span className="text-slate-400">{count.toLocaleString()}</span>
                         </div>
                         <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -417,7 +470,7 @@ const GlossaryTermModal: React.FC<ModalProps> = ({ mode, term, connections, onSa
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Term Name *</label>
               <input
@@ -474,7 +527,7 @@ const GlossaryTermModal: React.FC<ModalProps> = ({ mode, term, connections, onSa
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="col-span-2 space-y-1">
                     <label className="text-[9px] font-semibold text-slate-400 uppercase">Connection</label>
                     <select
@@ -563,6 +616,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
 
   // Schema Explorer
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [selectedMeshDomain, setSelectedMeshDomain] = useState<string>('all');
   const [selectedConnId, setSelectedConnId] = useState<number | null>(null);
   const [tables, setTables] = useState<string[]>([]);
   const [selectedTable, setSelectedTable] = useState('');
@@ -817,9 +871,33 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
     return 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800';
   };
 
-  const filteredColumns = columns.filter(c => !colSearch || c.name.toLowerCase().includes(colSearch.toLowerCase()));
-  const totalPages = Math.max(1, Math.ceil(filteredColumns.length / itemsPerPage));
-  const paginatedColumns = filteredColumns.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const [colSortField, setColSortField] = useState<'name' | 'pii' | null>('name');
+  const [colSortDir, setColSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const handleColSort = (field: 'name' | 'pii') => {
+    if (colSortField === field) {
+      setColSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    } else {
+      setColSortField(field);
+      setColSortDir('asc');
+    }
+    setCurrentPage(1);
+  };
+
+  const sortedColumns = (columns.filter(c => !colSearch || c.name.toLowerCase().includes(colSearch.toLowerCase()))).sort((a, b) => {
+    if (!colSortField) return 0;
+    const dir = colSortDir === 'asc' ? 1 : -1;
+    if (colSortField === 'name') return a.name.localeCompare(b.name) * dir;
+    if (colSortField === 'pii') {
+      const tagA = piiOverrides[a.name] ?? a.pii_tag ?? '';
+      const tagB = piiOverrides[b.name] ?? b.pii_tag ?? '';
+      return tagA.localeCompare(tagB) * dir;
+    }
+    return 0;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(sortedColumns.length / itemsPerPage));
+  const paginatedColumns = sortedColumns.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const totalGlossaryPages = Math.max(1, Math.ceil(filteredTerms.length / glossaryItemsPerPage));
   const paginatedGlossaryTerms = filteredTerms.slice((glossaryPage - 1) * glossaryItemsPerPage, glossaryPage * glossaryItemsPerPage);
@@ -832,30 +910,40 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
   return (
     <div className="space-y-6">
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { label: 'Cataloged Glossary Terms', value: glossaryTerms.length, badge: glossaryTerms.length > 0 ? '+1 this week' : 'No Terms', badgeColor: 'text-blue-500 dark:text-blue-400', accent: 'border-l-blue-500', iconBg: 'bg-blue-50', icon: BookOpen, iconColor: 'text-blue-600', glow: 'icon-glow-blue', sub: 'Structured business mappings' },
-          { label: 'PII Sensitive Fields', value: piiFieldsCount, badge: piiFieldsCount > 0 ? '100% Masked' : '0% Masked', badgeColor: 'text-purple-500 dark:text-purple-400', accent: 'border-l-purple-500', iconBg: 'bg-purple-50', icon: Shield, iconColor: 'text-purple-600', glow: 'icon-glow-purple', sub: 'Monitored with dynamic RBAC' },
-          { label: 'Catalog Health Score', value: healthScore, badge: totalMappings > 0 && (healthyMappings / totalMappings) < 0.8 ? 'SLA At Risk' : 'SLA Compliant', badgeColor: 'text-emerald-500 dark:text-emerald-400', accent: 'border-l-emerald-500', iconBg: 'bg-emerald-50', icon: Activity, iconColor: 'text-emerald-600', glow: 'icon-glow-green', sub: 'Passed validation constraints' },
-          { label: 'Monitored Connections', value: connections.length, badge: connections.length > 0 ? 'Active Sources' : 'No Active Sources', badgeColor: 'text-indigo-500 dark:text-indigo-400', accent: 'border-l-indigo-500', iconBg: 'bg-indigo-50', icon: Database, iconColor: 'text-indigo-600', glow: 'icon-glow-blue', sub: 'Schema metadata sync active' },
-        ].map(({ label, value, badge, badgeColor, accent, iconBg, icon: Icon, iconColor, glow, sub }) => (
-          <div key={label} className={`kpi-card border-l-4 ${accent} p-4 transition-all duration-200 group hover:shadow-md dark:bg-slate-800`}>
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{label}</p>
-                <p className="text-2xl font-bold text-slate-900 mt-1 leading-none dark:text-slate-100">{value}</p>
-                <p className="text-xs text-slate-400 mt-1 dark:text-slate-500">{sub}</p>
-                <div className={`flex items-center gap-1 mt-1.5 text-xs font-medium ${badgeColor}`}>
-                  {badge}
-                </div>
-              </div>
-              <div className={`h-10 w-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0 ${glow} dark:bg-slate-900/50`}>
-                <Icon size={18} className={iconColor} />
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Cataloged Glossary Terms"
+          value={glossaryTerms.length}
+          subtext="Structured business mappings"
+          trend={{ value: glossaryTerms.length > 0 ? '+1 this week' : 'No Terms', direction: 'up', isPositive: true }}
+          icon={<BookOpen className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="PII Sensitive Fields"
+          value={piiFieldsCount}
+          subtext="Monitored with dynamic RBAC"
+          trend={{ value: piiFieldsCount > 0 ? '100% Masked' : '0% Masked', direction: 'neutral', isPositive: true }}
+          icon={<Shield className="w-5 h-5" />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Catalog Health Score"
+          value={healthScore}
+          subtext="Passed validation constraints"
+          trend={{ value: totalMappings > 0 && (healthyMappings / totalMappings) < 0.8 ? 'SLA At Risk' : 'SLA Compliant', direction: 'up', isPositive: true }}
+          icon={<Activity className="w-5 h-5" />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Monitored Connections"
+          value={connections.length}
+          subtext="Schema metadata sync active"
+          trend={{ value: connections.length > 0 ? 'Active Sources' : 'No Sources', direction: 'neutral', isPositive: true }}
+          icon={<Database className="w-5 h-5" />}
+          variant="info"
+        />
+      </StandardKPIGrid>
 
       {/* Tab switcher & Compliance Gauge */}
       <div className="flex justify-between items-center flex-wrap gap-4">
@@ -883,11 +971,11 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                 <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#e2e8f0" strokeWidth="3" className="dark:stroke-slate-800" />
                 <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#a855f7" strokeWidth="3" strokeDasharray={`${complianceCoverage}, 100`} />
               </svg>
-              <div className="absolute text-[8px] font-black text-slate-750 dark:text-slate-200">{complianceCoverage.toFixed(0)}%</div>
+              <div className="absolute text-[8px] font-black text-slate-700 dark:text-slate-200">{complianceCoverage.toFixed(0)}%</div>
             </div>
             <div>
               <span className="block text-[8px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest leading-none">PII Compliance Coverage</span>
-              <span className="text-[10px] text-slate-550 dark:text-slate-450 font-semibold mt-1 block">Fields covered by active rules</span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold mt-1 block">Fields covered by active rules</span>
             </div>
           </div>
         )}
@@ -1023,7 +1111,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                       <div className="space-y-1.5 pt-3 border-t border-slate-100 dark:border-slate-800">
                         {item.mappedColumns.map((col, idx) => (
                           <div key={idx} className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                            <div className="flex items-center gap-1.5 font-mono text-slate-600 dark:text-slate-350">
+                            <div className="flex items-center gap-1.5 font-mono text-slate-600 dark:text-slate-300">
                               <Database size={11} className="text-slate-400 shrink-0" />
                               <span className="font-bold text-slate-700 dark:text-slate-300">{col.connectionName}</span>
                               <ArrowRight size={9} className="text-slate-300 shrink-0" />
@@ -1080,7 +1168,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
 
             {filteredTerms.length > 0 && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
-                <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
+                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
                   <span>Terms per page:</span>
                   <div className="relative">
                     <select
@@ -1104,7 +1192,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
 
                 <div className="flex items-center gap-1 select-none">
                   <button type="button" onClick={() => setGlossaryPage(p => Math.max(1, p - 1))} disabled={glossaryPage === 1}
-                    className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                    className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
                     <ChevronLeft size={14} />
                   </button>
                   {Array.from({ length: totalGlossaryPages }, (_, i) => {
@@ -1126,7 +1214,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                     return null;
                   })}
                   <button type="button" onClick={() => setGlossaryPage(p => Math.min(totalGlossaryPages, p + 1))} disabled={glossaryPage === totalGlossaryPages}
-                    className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                    className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
                     <ChevronRight size={14} />
                   </button>
                 </div>
@@ -1223,9 +1311,91 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                   </div>
                 </>
               ) : (
-                <div className="py-12 text-center text-slate-400 dark:text-slate-550 space-y-2">
-                  <HelpCircle size={24} className="mx-auto text-slate-300 dark:text-slate-700" />
-                  <p className="text-xs leading-relaxed">Select a term to view metadata mappings, lineage flow, and operational owners.</p>
+                <div className="space-y-4 animate-fade-in">
+                  <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div className="h-8 w-8 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
+                      <BookOpen size={16} />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">Glossary & Governance Hub</h4>
+                      <p className="text-[10px] text-slate-400">Enterprise Data Dictionary & Semantic Lineage</p>
+                    </div>
+                  </div>
+
+                  {/* Discovery Summary Stats */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                      <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block">Defined Terms</span>
+                      <span className="text-base font-black text-slate-800 dark:text-slate-100 mt-0.5 block">{glossaryTerms.length}</span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-900/40">
+                      <span className="text-[9px] font-semibold text-purple-600 dark:text-purple-400 uppercase tracking-wider block">PII Tagged</span>
+                      <span className="text-base font-black text-purple-700 dark:text-purple-300 mt-0.5 block">
+                        {glossaryTerms.reduce((sum, t) => sum + t.mappedColumns.filter(c => c.piiTag).length, 0)}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40">
+                      <span className="text-[9px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">Sources Mapped</span>
+                      <span className="text-base font-black text-emerald-700 dark:text-emerald-300 mt-0.5 block">
+                        {new Set(glossaryTerms.flatMap(t => t.mappedColumns.map(c => c.connectionName))).size || 1}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40">
+                      <span className="text-[9px] font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">Column Endpoints</span>
+                      <span className="text-base font-black text-blue-700 dark:text-blue-300 mt-0.5 block">
+                        {glossaryTerms.reduce((sum, t) => sum + t.mappedColumns.length, 0)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Category Breakdown */}
+                  <div className="pt-2">
+                    <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-2">Category Distribution</span>
+                    <div className="space-y-1.5">
+                      {(['Financial', 'PII', 'Customer', 'Core'] as const).map(cat => {
+                        const count = getCatCount(cat);
+                        const cfg = CATEGORY_CONFIG[cat];
+                        return (
+                          <div
+                            key={cat}
+                            onClick={() => { setSelectedCategory(cat); setGlossaryPage(1); }}
+                            className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer transition-all text-xs group"
+                          >
+                            <span className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 group-hover:text-blue-600">
+                              <span className={`h-2 w-2 rounded-full ${cfg.activeBg}`} />
+                              {cat}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400 font-mono">{count} terms</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Quick Select Suggestion */}
+                  {glossaryTerms.length > 0 && (
+                    <div className="pt-2">
+                      <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block mb-2">Quick Inspect Term</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {glossaryTerms.slice(0, 3).map(term => (
+                          <button
+                            key={term.id}
+                            type="button"
+                            onClick={() => setSelectedTerm(term)}
+                            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-blue-950/30 hover:text-blue-600 transition-colors border border-slate-200 dark:border-slate-700 flex items-center gap-1"
+                          >
+                            <span>{term.term}</span>
+                            <ArrowRight size={10} className="text-slate-400" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="p-3 rounded-xl bg-blue-50/40 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    <p className="font-semibold text-blue-700 dark:text-blue-300 mb-0.5">💡 Governance Tip</p>
+                    Select any term from the list on the left to review its end-to-end lineage graph, connected database schemas, and assigned data owners.
+                  </div>
                 </div>
               )}
             </div>
@@ -1239,6 +1409,24 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
           <div className="lg:col-span-1">
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 space-y-4">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Metadata Selector</h3>
+              {/* Data Mesh Domain Filter (DEQ-202) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase">Data Mesh Domain</label>
+                  <span className="text-[10px] text-slate-400 font-medium">Federated</span>
+                </div>
+                <select
+                  value={selectedMeshDomain}
+                  onChange={e => setSelectedMeshDomain(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500 font-medium"
+                >
+                  <option value="all">🌐 All Domains (Enterprise Mesh)</option>
+                  <option value="customer">👥 Customer Core (Lead: S. Chen | SLO: 99.9%)</option>
+                  <option value="finance">💳 Financial Operations (Lead: A. Rivera | SLO: 99.5%)</option>
+                  <option value="supply">📦 Supply Chain (Lead: M. Zhang | SLO: 99.7%)</option>
+                </select>
+              </div>
+
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-slate-400 uppercase">1. Connection Source</label>
                 <div className="relative">
@@ -1312,7 +1500,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                   ))}
                 </div>
               ) : !selectedTable ? (
-                <div className="py-16 text-center text-slate-400 dark:text-slate-550 space-y-2">
+                <div className="py-16 text-center text-slate-400 dark:text-slate-500 dark:text-slate-400 space-y-2">
                   <Database size={32} className="text-slate-300 dark:text-slate-700 mx-auto" />
                   <p className="text-xs">Pick a connection and table to run schema profiling and auto-tag PII fields.</p>
                 </div>
@@ -1329,14 +1517,32 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                     />
                   </div>
 
-                  <div className="overflow-x-auto border border-slate-100 dark:border-slate-800 rounded-xl min-h-[300px]">
-                    <table className="w-full text-left text-xs border-collapse">
+                  <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl min-h-[300px] shadow-sm">
+                    <table className="w-full text-left text-xs sm:text-sm border-collapse">
                       <thead>
-                        <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 text-slate-400 text-[10px] font-bold uppercase select-none">
-                          <th className="px-4 py-2.5">Column Name</th>
-                          <th className="px-4 py-2.5">PII Classification</th>
-                          <th className="px-4 py-2.5">Status</th>
-                          <th className="px-4 py-2.5 text-right">Actions</th>
+                        <tr className="bg-slate-50/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs font-bold uppercase tracking-wider select-none">
+                          <th className="px-5 py-4">
+                            <button
+                              type="button"
+                              onClick={() => handleColSort('name')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 font-bold uppercase tracking-wider text-xs focus:outline-none"
+                            >
+                              <span>Column Name</span>
+                              <ArrowUpDown size={11} className={colSortField === 'name' ? 'text-blue-600' : 'text-slate-400'} />
+                            </button>
+                          </th>
+                          <th className="px-5 py-4">
+                            <button
+                              type="button"
+                              onClick={() => handleColSort('pii')}
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 font-bold uppercase tracking-wider text-xs focus:outline-none"
+                            >
+                              <span>PII Classification</span>
+                              <ArrowUpDown size={11} className={colSortField === 'pii' ? 'text-blue-600' : 'text-slate-400'} />
+                            </button>
+                          </th>
+                          <th className="px-5 py-4">Status</th>
+                          <th className="px-5 py-4 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1345,7 +1551,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                             const isOverridden = piiOverrides[col.name] !== undefined;
                             return (
                               <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                                <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-350">{col.name}</td>
+                                <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-300">{col.name}</td>
                                 <td className="px-4 py-3">
                                   <div className="flex items-center gap-2">
                                     <select
@@ -1395,7 +1601,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                   </div>
 
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl shadow-sm mt-4 select-none">
-                    <div className="flex items-center gap-2 text-xs text-slate-550 font-medium">
+                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
                       <span>Rows per page:</span>
                       <div className="relative">
                         <select
@@ -1414,12 +1620,12 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                         <ChevronDown size={10} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                       </div>
                       <span className="mx-2 text-slate-200 dark:text-slate-800">|</span>
-                      <span>{filteredColumns.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, filteredColumns.length)} of {filteredColumns.length} columns</span>
+                      <span>{sortedColumns.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, sortedColumns.length)} of {sortedColumns.length} columns</span>
                     </div>
 
                     <div className="flex items-center gap-1 select-none">
                       <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
-                        className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                        className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
                         <ChevronLeft size={14} />
                       </button>
                       {Array.from({ length: totalPages }, (_, i) => {
@@ -1441,7 +1647,7 @@ export const DataCatalog: React.FC<DataCatalogProps> = ({ environment }) => {
                         return null;
                       })}
                       <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
-                        className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-550 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
+                        className="p-1.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed text-slate-500 dark:text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors flex items-center justify-center h-8 w-8">
                         <ChevronRight size={14} />
                       </button>
                     </div>

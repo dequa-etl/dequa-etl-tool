@@ -20,11 +20,10 @@ cd dequa-etl-tool
 
 ### 2. Run with Docker Compose (Fastest)
 ```bash
+cp .env.example .env
 docker compose up -d --build
 ```
-- **Web App (Frontend)**: [http://localhost:3000](http://localhost:3000)
-- **API (FastAPI)**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- **Marketing Site**: [http://localhost/](http://localhost/)
+- **Web App & API**: [http://localhost:3000](http://localhost:3000) ([API Docs](http://localhost:3000/docs))
 
 ### 3. Local Development (Backend + Frontend)
 

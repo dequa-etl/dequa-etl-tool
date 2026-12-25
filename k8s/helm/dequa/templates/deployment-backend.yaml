@@ -22,6 +22,10 @@ spec:
             - containerPort: 8000
               name: http
           env:
+            - name: ENVIRONMENT
+              value: "{{ .Values.backend.env.ENVIRONMENT }}"
+            - name: SEED_DEV_DATA
+              value: "{{ .Values.backend.env.SEED_DEV_DATA }}"
             - name: USE_CELERY
               value: "{{ .Values.backend.env.USE_CELERY }}"
             - name: REDIS_URL

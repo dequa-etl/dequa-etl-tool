@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Trash2, AlertTriangle, LogOut } from 'lucide-react';
 
@@ -23,6 +23,16 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   onConfirm,
   onCancel
 }) => {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isOpen) {
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onCancel]);
+
   if (!isOpen) return null;
   if (typeof document === 'undefined') return null;
 
@@ -68,7 +78,12 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       <div className="absolute inset-0" onClick={onCancel} />
       
       {/* Modal Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl max-w-sm w-full border border-slate-100 dark:border-slate-800 relative z-10 transform transition-all duration-300 scale-100 flex flex-col justify-center text-center">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl max-w-sm w-full border border-slate-100 dark:border-slate-800 relative z-10 transform transition-all duration-300 scale-100 flex flex-col justify-center text-center"
+      >
         {/* Close absolute button */}
         <button
           onClick={onCancel}

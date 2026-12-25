@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { StandardTable, ColumnDef } from './ui/StandardTable';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Database, Play, History, Bookmark, ChevronRight, ChevronDown, Download, Terminal, Loader2, Table2, Trash2, Columns, X } from 'lucide-react';
 import { apiService } from '../services/api';
@@ -27,7 +28,7 @@ interface SqlScratchpadProps {
 export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => {
   const [connections, setConnections] = useState<any[]>([]);
   const [selectedConnectionId, setSelectedConnectionId] = useState<number | null>(null);
-  const [selectedConnection, setSelectedConnection] = useState<any>(null);
+  const [, setSelectedConnection] = useState<any>(null);
   
   // Schema tree state
   const [tables, setTables] = useState<string[]>([]);
@@ -43,6 +44,25 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
   const [queryError, setQueryError] = useState('');
   const [querySuccess, setQuerySuccess] = useState('');
   const [queryResult, setQueryResult] = useState<{ columns: string[]; rows: any[]; execution_time_ms: number } | null>(null);
+
+  const scratchpadColumns: ColumnDef<any>[] = useMemo(() => {
+    if (!queryResult?.columns) return [];
+    return queryResult.columns.map((col: string) => ({
+      key: col,
+      header: col,
+      sortable: true,
+      render: (row: any) => {
+        const val = row[col];
+        if (val === null || val === undefined) {
+          return <span className="text-slate-400 italic">null</span>;
+        }
+        if (typeof val === 'object') {
+          return JSON.stringify(val);
+        }
+        return String(val);
+      }
+    }));
+  }, [queryResult]);
 
   // Library & History state
   const [queryName, setQueryName] = useState('');
@@ -158,14 +178,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
       setTables(tbls);
     } catch (err) {
       console.error(err);
-      // Fallback tables if metadata fetching fails in simulation/dev
-      if (schemaName === 'bronze') {
-        setTables(['bronze_sales', 'bronze_customers']);
-      } else if (schemaName === 'gold') {
-        setTables(['gold_sales_agg', 'gold_vendor_metrics']);
-      } else {
-        setTables(['bronze_sales', 'gold_sales', 'customers', 'inventory_logs']);
-      }
+      setTables([]);
     } finally {
       setSchemaLoading(false);
     }
@@ -181,14 +194,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
       setTableColumns(prev => ({ ...prev, [tableName]: mapped }));
     } catch (err) {
       console.error(err);
-      // Mock columns for safety
-      const defaultCols = [
-        { name: 'id', type: 'INTEGER' },
-        { name: 'amount', type: 'DECIMAL(10,2)' },
-        { name: 'status', type: 'VARCHAR(50)' },
-        { name: 'created_at', type: 'TIMESTAMP' }
-      ];
-      setTableColumns(prev => ({ ...prev, [tableName]: defaultCols }));
+      setTableColumns(prev => ({ ...prev, [tableName]: [] }));
     }
   };
 
@@ -588,7 +594,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
 
           <div className="space-y-1">
             {tables.length === 0 && !schemaLoading ? (
-              <p className="text-xs text-slate-400 dark:text-slate-550 italic text-center py-4">No tables found.</p>
+              <p className="text-xs text-slate-400 dark:text-slate-400 italic text-center py-4">No tables found.</p>
             ) : (
               tables.map((t) => (
                 <div key={t} className="text-xs space-y-1">
@@ -638,7 +644,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
                           key={col.name} 
                           onDoubleClick={() => insertTextAtCursor(col.name)}
                           title="Double-click to insert column name"
-                          className="flex items-center justify-between hover:text-blue-600 dark:hover:text-blue-450 p-0.5 rounded cursor-pointer font-mono text-[10px] text-slate-500 select-none"
+                          className="flex items-center justify-between hover:text-blue-600 dark:hover:text-blue-400 p-0.5 rounded cursor-pointer font-mono text-[10px] text-slate-500 select-none"
                         >
                           <span className="truncate">{col.name}</span>
                           <span className="text-[8px] text-slate-400 uppercase tracking-wide shrink-0 font-sans">{col.type}</span>
@@ -675,7 +681,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             </button>
           </div>
           
-          <div ref={editorContainerRef} className="flex-1 relative rounded-xl border border-slate-200 dark:border-slate-750 overflow-visible bg-slate-950">
+          <div ref={editorContainerRef} className="flex-1 relative rounded-xl border border-slate-200 dark:border-slate-700 overflow-visible bg-slate-950">
             {/* ── Autocomplete dropdown (portaled so it renders above other layers) ── */}
             {acVisible && acDropdownRect && acSuggestions.length > 0 && createPortal(
               <div
@@ -771,12 +777,12 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             <div className="flex-1 truncate mr-4">
               {queryError && <span className="text-red-500 font-semibold">{queryError}</span>}
               {querySuccess && <span className="text-green-600 dark:text-green-400 font-semibold">{querySuccess}</span>}
-              {!queryError && !querySuccess && <span className="text-slate-400 dark:text-slate-550">Execute query to see results</span>}
+              {!queryError && !querySuccess && <span className="text-slate-400 dark:text-slate-400">Execute query to see results</span>}
             </div>
             {queryResult && queryResult.rows?.length > 0 && (
               <button 
                 onClick={downloadCsv}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-350 flex items-center gap-1 border border-slate-200 dark:border-slate-750 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800"
+                className="text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-400 flex items-center gap-1 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800"
               >
                 <Download size={12} /> Export CSV
               </button>
@@ -798,45 +804,13 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
                   <p className="text-[10px] text-slate-500 mt-0.5">Query executed successfully, but returned zero rows.</p>
                 </div>
               ) : (
-                <table className="w-full text-left text-xs border-collapse font-sans min-w-max">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 text-slate-400 font-bold uppercase tracking-wider text-[9px]">
-                      <th className="py-2 px-3 border border-slate-200/50 dark:border-slate-800/50 w-12 text-center select-none">#</th>
-                      {queryResult.columns.map((c) => (
-                        <th key={c} className="py-2 px-3 border border-slate-200/50 dark:border-slate-800/50 select-text font-bold">
-                          {c}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {queryResult.rows.map((row, idx) => (
-                      <tr 
-                        key={idx} 
-                        className="border-b border-slate-100 dark:border-slate-850 hover:bg-slate-50/30 dark:hover:bg-slate-850/10 font-mono text-[11px]"
-                      >
-                        <td className="py-2 px-3 border border-slate-200/30 dark:border-slate-800/30 text-slate-400 text-center select-none">{idx + 1}</td>
-                        {queryResult.columns.map((c) => {
-                          const val = row[c];
-                          let displayVal = String(val);
-                          if (val === null || val === undefined) {
-                            displayVal = 'NULL';
-                          } else if (typeof val === 'object') {
-                            displayVal = JSON.stringify(val);
-                          }
-                          return (
-                            <td 
-                              key={c} 
-                              className={`py-2 px-3 border border-slate-200/30 dark:border-slate-800/30 select-text ${val === null ? 'text-slate-400 italic font-sans text-[10px]' : 'text-slate-800 dark:text-slate-250'}`}
-                            >
-                              {displayVal}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <StandardTable
+                    columns={scratchpadColumns}
+                    data={queryResult.rows}
+                    pagination={true}
+                    defaultPageSize={10}
+                    pageSizeOptions={[5, 10, 25, 50]}
+                  />
               )
             ) : (
               <div className="h-full flex flex-col items-center justify-center text-slate-400 py-12">
@@ -858,7 +832,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             className={`flex-1 text-center py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-all ${
               activeTab === 'history' 
                 ? 'border-b-blue-500 text-blue-600 bg-white dark:bg-slate-900' 
-                : 'border-b-transparent text-slate-400 hover:text-slate-650'
+                : 'border-b-transparent text-slate-400 hover:text-slate-600'
             }`}
           >
             <History size={13} /> History
@@ -868,7 +842,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             className={`flex-1 text-center py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-all ${
               activeTab === 'library' 
                 ? 'border-b-blue-500 text-blue-600 bg-white dark:bg-slate-900' 
-                : 'border-b-transparent text-slate-400 hover:text-slate-650'
+                : 'border-b-transparent text-slate-400 hover:text-slate-600'
             }`}
           >
             <Bookmark size={13} /> Library
@@ -890,7 +864,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
 
               <div className="space-y-2">
                 {queryHistory.length === 0 ? (
-                  <p className="text-xs text-slate-400 dark:text-slate-550 italic text-center py-6">No historical runs.</p>
+                  <p className="text-xs text-slate-400 dark:text-slate-400 italic text-center py-6">No historical runs.</p>
                 ) : (
                   queryHistory.map((item, idx) => (
                     <div
@@ -919,18 +893,18 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
             <div className="space-y-4">
               {/* Save Form */}
               <form onSubmit={handleSaveQuery} className="p-3 bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5 shadow-inner">
-                <span className="text-[10px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-wider block">Save current query</span>
+                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">Save current query</span>
                 <div className="space-y-2">
                   <input
                     type="text"
                     placeholder="Query title (e.g. sales diff)"
                     value={queryName}
                     onChange={(e) => setQueryName(e.target.value)}
-                    className="w-full text-xs px-2.5 py-1.5 border border-slate-200 dark:border-slate-750 rounded-lg dark:bg-slate-800/40 bg-transparent outline-none"
+                    className="w-full text-xs px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg dark:bg-slate-800/40 bg-transparent outline-none"
                   />
                   <button
                     type="submit"
-                    className="w-full btn-secondary text-[10px] py-1.5 font-bold flex items-center justify-center gap-1 text-slate-600 border border-slate-200 dark:border-slate-750"
+                    className="w-full btn-secondary text-[10px] py-1.5 font-bold flex items-center justify-center gap-1 text-slate-600 border border-slate-200 dark:border-slate-700"
                   >
                     <Bookmark size={11} /> Save to Library
                   </button>
@@ -942,7 +916,7 @@ export const SqlScratchpad: React.FC<SqlScratchpadProps> = ({ currentUser }) => 
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block select-none">Saved Queries</span>
                 <div className="space-y-2">
                   {savedQueries.length === 0 ? (
-                    <p className="text-xs text-slate-400 dark:text-slate-550 italic text-center py-6">No saved queries.</p>
+                    <p className="text-xs text-slate-400 dark:text-slate-400 italic text-center py-6">No saved queries.</p>
                   ) : (
                     savedQueries.map((item) => (
                       <div

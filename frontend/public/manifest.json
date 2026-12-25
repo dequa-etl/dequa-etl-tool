@@ -6,6 +6,16 @@
       "src": "/dequa-logo.svg",
       "type": "image/svg+xml",
       "sizes": "any"
+    },
+    {
+      "src": "/dequa-mark-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    },
+    {
+      "src": "/dequa-mark-1024.png",
+      "type": "image/png",
+      "sizes": "1024x1024"
     }
   ],
   "start_url": "/",

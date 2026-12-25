@@ -6,7 +6,7 @@ import json
 import redis
 from typing import Dict, Tuple, Any
 from contextlib import contextmanager
-from app.core.config import settings
+from app.core.config import settings, resolve_file_connection_path
 
 logger = logging.getLogger(__name__)
 
@@ -196,19 +196,23 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
             details_copy['host'] = _resolve_host(details_copy.get('host', ''))
 
     db_type_lower = db_type.lower()
+    username = details_copy.get('username') or details_copy.get('user')
+    password = details_copy.get('password')
+    host = details_copy.get('host')
+    database = details_copy.get('database')
     
     if db_type_lower == "postgresql":
-        return f"postgresql://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 5432)}/{details_copy.get('database')}"
+        return f"postgresql+psycopg2://{username}:{password}@{host}:{details_copy.get('port', 5432)}/{database}"
     elif db_type_lower == "mysql":
-        return f"mysql+pymysql://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 3306)}/{details_copy.get('database')}"
+        return f"mysql+pymysql://{username}:{password}@{host}:{details_copy.get('port', 3306)}/{database}"
     elif db_type_lower == "mssql":
         driver = details_copy.get('driver', 'ODBC Driver 17 for SQL Server').replace(' ', '+')
-        return f"mssql+pyodbc://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 1433)}/{details_copy.get('database')}?driver={driver}"
+        return f"mssql+pyodbc://{username}:{password}@{host}:{details_copy.get('port', 1433)}/{database}?driver={driver}"
     elif db_type_lower == "azure_synapse":
         driver = details_copy.get('driver', 'ODBC Driver 17 for SQL Server').replace(' ', '+')
-        return f"mssql+pyodbc://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 1433)}/{details_copy.get('database')}?driver={driver}"
+        return f"mssql+pyodbc://{username}:{password}@{host}:{details_copy.get('port', 1433)}/{database}?driver={driver}"
     elif db_type_lower == "oracle":
-        return f"oracle+oracledb://{details_copy.get('username')}:{details_copy.get('password')}@{details_copy.get('host')}:{details_copy.get('port', 1521)}/?service_name={details_copy.get('service_name')}"
+        return f"oracle+oracledb://{username}:{password}@{host}:{details_copy.get('port', 1521)}/?service_name={details_copy.get('service_name')}"
     elif db_type_lower == "snowflake":
         # Prefer explicit 'account' field; fall back to 'host'. Strip .snowflakecomputing.com if present.
         account = (details_copy.get('account') or details_copy.get('host') or '').strip()
@@ -376,25 +380,23 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
         schema = None
     
     if db_type_lower == "file":
-        folder = details.get("folder_path", "test_files")
+        raw_folder = details.get("folder_path") or details.get("database") or "test_files"
+        folder = resolve_file_connection_path(raw_folder)
+        if not os.path.isdir(folder):
+            raise FileNotFoundError(
+                f"File connection folder '{folder}' does not exist. "
+                "Create the folder and add CSV/JSON/Excel files, or set UPLOAD_BASE_DIR to a valid directory."
+            )
         try:
-            os.makedirs(folder, exist_ok=True)
-            # Create sample files if empty so it works immediately
-            if not os.listdir(folder):
-                import pandas as pd
-                df_sample = pd.DataFrame([
-                    {"id": 1, "name": "Admin User", "email": "admin@dequa.com", "role": "tenant_admin", "status": "ACTIVE"},
-                    {"id": 2, "name": "Data Engineer", "email": "engineer@dequa.com", "role": "data_engineer", "status": "ACTIVE"},
-                    {"id": 3, "name": "Super Admin", "email": "super@dequa.com", "role": "superadmin", "status": "ACTIVE"},
-                    {"id": 4, "name": "Test User", "email": "test@dequa.com", "role": "viewer", "status": "ACTIVE"},
-                ])
-                df_sample.to_csv(os.path.join(folder, "customers.csv"), index=False)
-                df_sample.to_json(os.path.join(folder, "orders.json"), orient="records", indent=2)
-
-            return [f for f in os.listdir(folder) if f.endswith(('.csv', '.json', '.xlsx', '.xls'))]
-        except Exception as e:
-            print(f"Failed to fetch tables for file connection: {e}")
-            return ["customers.csv", "orders.json"]
+            entries = os.listdir(folder)
+        except OSError as e:
+            raise PermissionError(
+                f"Cannot read file connection folder '{folder}': {e}"
+            ) from e
+        tables = [f for f in entries if f.endswith(('.csv', '.json', '.xlsx', '.xls'))]
+        if not tables:
+            print(f"No supported files found in '{folder}'")
+        return tables
 
     if db_type_lower == "sftp":
         try:
@@ -579,19 +581,25 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
     db_type_lower = db_type.lower()
     
     if db_type_lower == "file":
-        folder = details.get("folder_path", "test_files")
+        raw_folder = details.get("folder_path") or details.get("database") or "test_files"
+        folder = resolve_file_connection_path(raw_folder)
+        table_name = os.path.basename(str(table_name))
+        if not table_name.endswith((".csv", ".json", ".xlsx", ".xls")):
+            raise ValueError(
+                f"Unsupported file type for '{table_name}'. Supported: .csv, .json, .xlsx, .xls"
+            )
         filepath = os.path.join(folder, table_name)
         try:
             import pandas as pd
             if table_name.endswith(".csv"):
                 df = pd.read_csv(filepath, nrows=1)
-                return list(df.columns)
+                return [str(c).strip() for c in df.columns if str(c).strip()]
             elif table_name.endswith(".json"):
                 df = pd.read_json(filepath, nrows=1)
-                return list(df.columns)
+                return [str(c).strip() for c in df.columns if str(c).strip()]
             elif table_name.endswith((".xlsx", ".xls")):
                 df = pd.read_excel(filepath, nrows=1)
-                return list(df.columns)
+                return [str(c).strip() for c in df.columns if str(c).strip()]
         except Exception as e:
             print(f"Failed to read file headers for columns: {e}")
         return ["id", "name", "email", "role", "status"]
@@ -778,7 +786,13 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
     db_type_lower = db_type.lower()
 
     if db_type_lower == "file":
-        folder = details.get("folder_path", "test_files")
+        raw_folder = details.get("folder_path") or details.get("database") or "test_files"
+        folder = resolve_file_connection_path(raw_folder)
+        table_name = os.path.basename(str(table_name))
+        if not table_name.endswith((".csv", ".json", ".xlsx", ".xls")):
+            raise ValueError(
+                f"Unsupported file type for '{table_name}'. Supported: .csv, .json, .xlsx, .xls"
+            )
         filepath = os.path.join(folder, table_name)
         try:
             import pandas as pd
@@ -804,7 +818,7 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
                     if key in dtype_str:
                         mapped = val
                         break
-                result.append({"name": col, "data_type": mapped})
+                result.append({"name": str(col).strip(), "data_type": mapped})
             return result
         except Exception as e:
             print(f"Failed to read file headers with types: {e}")

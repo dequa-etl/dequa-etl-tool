@@ -184,7 +184,7 @@ export const FirstBootWizard: React.FC<{ onComplete: () => void }> = ({ onComple
                   <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 block">Admin email</label>
                   <input className={inputCls} type="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} placeholder="admin@acme.com" />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 block">Password (min 8)</label>
                     <input className={inputCls} type="password" value={password} onChange={e => setPassword(e.target.value)} />

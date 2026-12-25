@@ -1,13 +1,13 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Activity, CheckCircle, AlertTriangle, XCircle, RefreshCw,
   Cpu, HardDrive, MemoryStick, Zap, Server, Database, Bot,
   Settings, X, Table2, Workflow, ExternalLink, Clock, CalendarClock,
-  Download, Mail, Wrench, Copy, ScrollText,
-} from 'lucide-react';
+  Download, Mail} from 'lucide-react';
 import { apiService, platformService } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 // ─── Interfaces ─────────────────────────────────────────────────────────────
 
@@ -296,11 +296,6 @@ export const SystemHealth: React.FC = () => {
   const [digestLoading, setDigestLoading] = useState(false);
   const [digestResult, setDigestResult] = useState<any | null>(null);
 
-  // #110 Slack Bot
-  const [slackCmd, setSlackCmd] = useState('');
-  const [slackSimResult, setSlackSimResult] = useState<string | null>(null);
-  const [slackSimLoading, setSlackSimLoading] = useState(false);
-
   // Admin Diagnostics tab
   const [diagnostics, setDiagnostics] = useState<DiagnosticsData | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -313,6 +308,67 @@ export const SystemHealth: React.FC = () => {
 
   // Unreachable core services push state
   const [unreachableServices, setUnreachableServices] = useState<Set<string>>(new Set());
+
+  const tableStatColumns: ColumnDef<TableStat>[] = useMemo(() => [
+    {
+      key: 'table',
+      header: 'Table',
+      sortable: true,
+      render: row => <span className="font-mono text-slate-800 dark:text-slate-200">{row.table}</span>
+    },
+    {
+      key: 'rows',
+      header: 'Rows',
+      align: 'right',
+      sortable: true,
+      sortFn: (a, b) => a.rows - b.rows,
+      render: row => <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">{row.rows.toLocaleString()}</span>
+    },
+    {
+      key: 'size_kb',
+      header: 'Size',
+      align: 'right',
+      sortable: true,
+      sortFn: (a, b) => a.size_kb - b.size_kb,
+      render: row => (
+        <span className="font-mono text-slate-500 dark:text-slate-400">
+          {row.size_kb >= 1024 ? `${(row.size_kb / 1024).toFixed(1)} MB` : `${row.size_kb} KB`}
+        </span>
+      )
+    }
+  ], []);
+
+  const auditLogColumns: ColumnDef<any>[] = useMemo(() => [
+    {
+      key: 'created_at',
+      header: 'Time',
+      sortable: true,
+      render: log => <span className="whitespace-nowrap">{new Date(log.created_at).toLocaleString()}</span>
+    },
+    {
+      key: 'actor_email',
+      header: 'Actor',
+      sortable: true,
+      render: log => <span>{log.actor_email || '—'}</span>
+    },
+    {
+      key: 'action',
+      header: 'Action',
+      sortable: true,
+      render: log => <span className="font-semibold text-slate-800 dark:text-slate-200">{log.action}</span>
+    },
+    {
+      key: 'entity',
+      header: 'Entity',
+      sortable: true,
+      render: log => <span>{log.entity_type}{log.entity_id != null ? ` #${log.entity_id}` : ''}</span>
+    },
+    {
+      key: 'details',
+      header: 'Details',
+      render: log => <span className="font-mono text-[9px] text-slate-400">{compactChanges(log.changes)}</span>
+    }
+  ], []);
   const unreachableServicesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -464,42 +520,6 @@ export const SystemHealth: React.FC = () => {
 
   const filteredLogs = logFilter === 'all' ? backendLogs : backendLogs.filter(l => l.level === logFilter);
 
-  // ── KPI cards config ──────────────────────────────────────────────────────
-  const kpis = [
-    {
-      label: 'Overall Status',
-      value: overallHealthy ? 'All Systems Go' : 'Degraded',
-      icon: <Activity size={18} />,
-      accent: overallHealthy ? 'border-l-green-500' : 'border-l-red-500',
-      iconBg: overallHealthy ? 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400' : 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400',
-      valueColor: overallHealthy ? 'text-green-700' : 'text-red-700',
-    },
-    {
-      label: 'Services Online',
-      value: `${healthyCount} / ${totalServices}`,
-      icon: <Zap size={18} />,
-      accent: healthyCount === totalServices ? 'border-l-green-500' : 'border-l-amber-500',
-      iconBg: healthyCount === totalServices ? 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400',
-      valueColor: healthyCount === totalServices ? 'text-slate-800 dark:text-slate-200' : 'text-amber-700',
-    },
-    {
-      label: 'Avg Response',
-      value: avgLatency > 0 ? `${Math.round(avgLatency)}ms` : '—',
-      icon: <Activity size={18} />,
-      accent: avgLatency >= thresholds.latencyCrit ? 'border-l-red-500' : avgLatency >= thresholds.latencyWarn ? 'border-l-amber-500' : 'border-l-green-500',
-      iconBg: avgLatency >= thresholds.latencyCrit ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400' : avgLatency >= thresholds.latencyWarn ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400' : 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400',
-      valueColor: 'text-slate-800 dark:text-slate-200',
-    },
-    {
-      label: 'CPU Usage',
-      value: metrics ? `${cpuPct}%` : '—',
-      icon: <Cpu size={18} />,
-      accent: cpuPct >= thresholds.cpuCrit ? 'border-l-red-500' : cpuPct >= thresholds.cpuWarn ? 'border-l-amber-500' : 'border-l-blue-500',
-      iconBg: cpuPct >= thresholds.cpuCrit ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400' : cpuPct >= thresholds.cpuWarn ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400' : 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400',
-      valueColor: 'text-slate-800 dark:text-slate-200',
-    },
-  ];
-
   // ── Service card border colour ────────────────────────────────────────────
   const svcBorderLeft: Record<string, string> = {
     healthy: 'border-l-4 border-l-green-500',
@@ -610,22 +630,36 @@ export const SystemHealth: React.FC = () => {
       </div>
 
       {/* ── KPI Row ──────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpis.map((kpi, i) => (
-          <div
-            key={i}
-            className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 border-l-4 ${kpi.accent} flex items-center justify-between`}
-          >
-            <div className="space-y-0.5">
-              <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">{kpi.label}</p>
-              <p className={`text-lg font-bold ${kpi.valueColor}`}>{kpi.value}</p>
-            </div>
-            <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${kpi.iconBg}`}>
-              {React.cloneElement(kpi.icon, { size: 16 })}
-            </div>
-          </div>
-        ))}
-      </div>
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Overall Status"
+          value={overallHealthy ? 'All Systems Go' : 'Degraded'}
+          trend={{ direction: overallHealthy ? 'up' : 'down', value: overallHealthy ? 'Operational' : 'Elevated', isPositive: overallHealthy }}
+          icon={<Activity size={18} />}
+          variant={overallHealthy ? 'success' : 'failure'}
+        />
+        <StandardMetricsCard
+          label="Services Online"
+          value={`${healthyCount} / ${totalServices}`}
+          trend={{ direction: healthyCount === totalServices ? 'up' : 'neutral', value: `${((healthyCount / (totalServices || 1)) * 100).toFixed(0)}%`, label: 'available', isPositive: healthyCount === totalServices }}
+          icon={<Zap size={18} />}
+          variant={healthyCount === totalServices ? 'info' : 'warning'}
+        />
+        <StandardMetricsCard
+          label="Avg Response"
+          value={avgLatency > 0 ? `${Math.round(avgLatency)}ms` : '—'}
+          trend={{ direction: avgLatency < 100 ? 'up' : 'down', value: 'API Gateway', isPositive: avgLatency < 100 }}
+          icon={<Activity size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="CPU Usage"
+          value={metrics ? `${cpuPct}%` : '—'}
+          trend={{ direction: cpuPct < 80 ? 'up' : 'down', value: cpuPct < 80 ? 'Normal' : 'High Load', isPositive: cpuPct < 80 }}
+          icon={<Cpu size={18} />}
+          variant={cpuPct >= 80 ? 'failure' : cpuPct >= 60 ? 'warning' : 'governance'}
+        />
+      </StandardKPIGrid>
 
       {/* ── Main Body ────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -655,7 +689,7 @@ export const SystemHealth: React.FC = () => {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 dark:bg-slate-800 border border-slate-150 dark:border-slate-700"
+                        className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                         style={{ color: STATUS_HEX[svc.status] ?? '#64748b' }}
                       >
                         {SERVICE_ICONS[svc.key] ? React.cloneElement(SERVICE_ICONS[svc.key] as React.ReactElement, { size: 14 }) : <Server size={14} />}
@@ -979,39 +1013,26 @@ export const SystemHealth: React.FC = () => {
 
             {/* DB Tables tab */}
             {rightPanelTab === 'tables' && (
-              <div className="border border-slate-100 dark:border-slate-800 rounded-xl max-h-[440px] overflow-hidden flex flex-col">
-                <div className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 px-4 py-2 flex items-center gap-2 shrink-0">
+              <div className="border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col bg-white dark:bg-slate-900 shadow-sm">
+                <div className="bg-slate-50/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center gap-2 shrink-0">
                   <Table2 size={13} className="text-blue-500" />
-                  <span className="text-xs font-semibold text-slate-700">Database Table Stats</span>
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Database Table Stats</span>
                 </div>
                 {tableStats.length === 0 ? (
-                  <div className="flex-1 flex items-center justify-center text-slate-400 text-xs italic">
+                  <div className="flex-1 flex items-center justify-center text-slate-400 text-xs italic py-12">
                     Loading table stats…
                   </div>
                 ) : (
-                  <div className="flex-1 overflow-y-auto">
-                    <table className="w-full text-left text-[11px]">
-                      <thead className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 sticky top-0">
-                        <tr>
-                          <th className="px-3 py-2 text-slate-500 font-semibold uppercase tracking-wide">Table</th>
-                          <th className="px-3 py-2 text-right text-slate-500 font-semibold uppercase tracking-wide">Rows</th>
-                          <th className="px-3 py-2 text-right text-slate-500 font-semibold uppercase tracking-wide">Size</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {tableStats.map((row, i) => (
-                          <tr key={i} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                            <td className="px-3 py-2 font-mono text-slate-700">{row.table}</td>
-                            <td className="px-3 py-2 text-right font-mono font-semibold text-green-600">
-                              {row.rows.toLocaleString()}
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono text-slate-500">
-                              {row.size_kb >= 1024 ? `${(row.size_kb / 1024).toFixed(1)} MB` : `${row.size_kb} KB`}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="p-2">
+                    <StandardTable
+                      columns={tableStatColumns}
+                      data={tableStats}
+                      keyExtractor={row => row.table}
+                      pagination={true}
+                      defaultPageSize={10}
+                      pageSizeOptions={[5, 10, 25, 50]}
+                      dense={true}
+                    />
                   </div>
                 )}
               </div>
@@ -1032,7 +1053,7 @@ export const SystemHealth: React.FC = () => {
 
                 {digestResult ? (
                   <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
-                    <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-center">
                       <div className="bg-white dark:bg-slate-800 p-2 rounded border border-slate-100 dark:border-slate-700">
                         <p className="text-sm font-bold text-slate-800 dark:text-slate-200">{digestResult.summary.total_pipelines}</p>
                         <p className="text-[9px] text-slate-400 uppercase tracking-wide font-medium">Pipelines</p>
@@ -1110,7 +1131,7 @@ export const SystemHealth: React.FC = () => {
                 ) : (
                   <>
                     {/* KPI cards: This Month / Today / All Time */}
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                       {([
                         { label: 'This Month',  data: aiUsage.this_month, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-50 dark:bg-violet-950/30' },
                         { label: 'Today',       data: aiUsage.today,      color: 'text-blue-600 dark:text-blue-400',   bg: 'bg-blue-50 dark:bg-blue-950/30' },
@@ -1238,57 +1259,6 @@ export const SystemHealth: React.FC = () => {
                     </div>
                   </div>
                 </div>
-
-                {/* Command Simulator */}
-                <div className="space-y-2">
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
-                    Interactive Simulator
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <div className="flex-1 flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                      <span className="text-slate-400 font-mono text-xs">/dequa</span>
-                      <input
-                        id="slack-cmd-simulator"
-                        type="text"
-                        value={slackCmd}
-                        onChange={e => setSlackCmd(e.target.value)}
-                        placeholder="status  or  run sales pipeline"
-                        className="flex-1 bg-transparent text-xs text-slate-800 placeholder-slate-450 outline-none font-mono"
-                        onKeyDown={e => { if (e.key === 'Enter') document.getElementById('slack-sim-send')?.click(); }}
-                      />
-                    </div>
-                    <button
-                      id="slack-sim-send"
-                      type="button"
-                      onClick={async () => {
-                        setSlackSimLoading(true);
-                        setSlackSimResult(null);
-                        await new Promise(r => setTimeout(r, 400));
-                        const cmd = slackCmd.trim().toLowerCase();
-                        if (cmd === '' || cmd === 'status') {
-                          setSlackSimResult(
-                            '✅ `Sales Bronze to Gold Reconciliation` — **failed** — 2026-05-22 17:39\n✅ `Customer Silver Master Sync` — **passed** — 2026-05-22 16:15'
-                          );
-                        } else if (cmd.startsWith('run ')) {
-                          const name = cmd.slice(4);
-                          setSlackSimResult(`🚀 Run triggered for **${name}** by @you. Check back shortly for results.`);
-                        } else {
-                          setSlackSimResult('❓ Unknown command. Try `/dequa status` or `/dequa run <name>`');
-                        }
-                        setSlackSimLoading(false);
-                      }}
-                      disabled={slackSimLoading}
-                      className="shrink-0 px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-colors active:scale-95"
-                    >
-                      {slackSimLoading ? <RefreshCw size={12} className="animate-spin" /> : 'Send'}
-                    </button>
-                  </div>
-                  {slackSimResult && (
-                    <div className="bg-slate-950 text-slate-200 rounded-lg p-3 font-mono text-[10px] whitespace-pre-line leading-relaxed border border-slate-800">
-                      {slackSimResult}
-                    </div>
-                  )}
-                </div>
               </div>
             )}
 
@@ -1303,7 +1273,7 @@ export const SystemHealth: React.FC = () => {
                 )}
                 {diagnostics && (
                   <>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div className="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Database size</p>
                         <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">{formatBytes(diagnostics.db_size_bytes)}</p>
@@ -1398,30 +1368,15 @@ export const SystemHealth: React.FC = () => {
                   {auditLogs.length === 0 ? (
                     <p className="text-[11px] text-slate-400 italic px-1">No audit entries yet.</p>
                   ) : (
-                    <div className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                      <table className="w-full text-[10px]">
-                        <thead>
-                          <tr className="bg-slate-50 dark:bg-slate-800 text-slate-400 uppercase tracking-wider">
-                            <th className="px-2 py-1.5 text-left font-bold">Time</th>
-                            <th className="px-2 py-1.5 text-left font-bold">Actor</th>
-                            <th className="px-2 py-1.5 text-left font-bold">Action</th>
-                            <th className="px-2 py-1.5 text-left font-bold">Entity</th>
-                            <th className="px-2 py-1.5 text-left font-bold">Details</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {auditLogs.map(log => (
-                            <tr key={log.id} className="border-t border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-300">
-                              <td className="px-2 py-1.5 whitespace-nowrap">{new Date(log.created_at).toLocaleString()}</td>
-                              <td className="px-2 py-1.5">{log.actor_email || '—'}</td>
-                              <td className="px-2 py-1.5 font-semibold">{log.action}</td>
-                              <td className="px-2 py-1.5">{log.entity_type}{log.entity_id != null ? ` #${log.entity_id}` : ''}</td>
-                              <td className="px-2 py-1.5 font-mono text-[9px] text-slate-400">{compactChanges(log.changes)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    <StandardTable
+                      columns={auditLogColumns}
+                      data={auditLogs}
+                      keyExtractor={log => log.id}
+                      pagination={true}
+                      defaultPageSize={10}
+                      pageSizeOptions={[5, 10, 25, 50]}
+                      dense={true}
+                    />
                   )}
                 </div>
               </div>
@@ -1500,7 +1455,7 @@ export const SystemHealth: React.FC = () => {
                         />
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label
                           htmlFor={`thr-warn-${row.key}`}
@@ -1517,7 +1472,7 @@ export const SystemHealth: React.FC = () => {
                           onChange={e =>
                             setDraftThresholds(prev => ({ ...prev, [row.warnKey]: Number(e.target.value) }))
                           }
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-200 transition-colors"
+                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-200 transition-colors"
                         />
                       </div>
                       <div>
@@ -1536,7 +1491,7 @@ export const SystemHealth: React.FC = () => {
                           onChange={e =>
                             setDraftThresholds(prev => ({ ...prev, [row.critKey]: Number(e.target.value) }))
                           }
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-200 transition-colors"
+                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-200 transition-colors"
                         />
                       </div>
                     </div>

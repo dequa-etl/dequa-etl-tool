@@ -12,7 +12,7 @@
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white" alt="Docker"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white" alt="Python 3.11+"></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-Backend-009688.svg?logo=fastapi&logoColor=white" alt="FastAPI"></a>
-  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB.svg?logo=react&logoColor=black" alt="React 19"></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-18-61DAFB.svg?logo=react&logoColor=black" alt="React 18"></a>
   <a href="https://github.com/dequa-etl/dequa-etl-tool/stargazers"><img src="https://img.shields.io/github/stars/dequa-etl/dequa-etl-tool?style=social" alt="GitHub Stars"></a>
 </p>
 
@@ -38,13 +38,16 @@
 git clone https://github.com/dequa-etl/dequa-etl-tool.git
 cd dequa-etl-tool
 
-# 2. Launch all services
+# 2. Configure environment variables (update secrets before production use)
+cp .env.example .env
+
+# 3. Launch all services
 docker compose up -d
 ```
 
 Open your browser:
 - 🌐 **Web App (React Dashboard)**: [http://localhost:3000](http://localhost:3000)
-- ⚙️ **FastAPI Interactive API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- ⚙️ **FastAPI Interactive API Docs**: [http://localhost:3000/docs](http://localhost:3000/docs)
 
 ---
 
@@ -65,14 +68,18 @@ python -m dequa_sdk.verify_install
 import pandas as pd
 from dequa_sdk import validate
 
-source_df = pd.read_csv("bronze_orders.csv")
-target_df = pd.read_csv("gold_orders.csv")
+df = pd.read_csv("bronze_orders.csv")
 
+# Validate data quality assertions inline
 report = validate(
-    source=source_df,
-    target=target_df,
-    key_columns=["order_id"],
-    compare_columns=["amount", "status"]
+    df=df,
+    rules=[
+        "order_id is not null",
+        "amount > 0",
+        "status in ('completed', 'pending', 'processing')"
+    ],
+    dataset_name="bronze_orders",
+    on_failure="quarantine"  # or "warn", "block"
 )
 
 print(report.summary())
@@ -100,7 +107,7 @@ flowchart TD
     end
 
     subgraph CoreEngine["Dequa Core Platform (Docker / Self-Hosted)"]
-        UI["React 19 Workspace UI<br>Port 3000"]
+        UI["React 18 Workspace UI<br>Port 3000"]
         API["FastAPI Backend API<br>Port 8000"]
         SCHED["APScheduler<br>Automated Cron Runner"]
         RECON["Vectorized Recon Engine<br>DuckDB In-Memory Diff"]
@@ -144,17 +151,18 @@ flowchart TD
 
 ## 🧭 Workflow Hubs
 
-The sidebar organises all features into seven workflow hubs:
+The sidebar organises all platform capabilities into eight intuitive workflow hubs:
 
-| Hub | Pages |
+| Hub | Pages & Tools |
 |---|---|
-| **Home** | Dashboard |
-| **Pipelines** | Pipeline Wizard · Validation History · GitOps Console |
-| **Connections** | Data Connections · SQL Scratchpad |
-| **Monitor** | Incident Triage Board · System Health · Trend & Volume Validation · Performance Metrics |
-| **Data Explorer** | Data Catalog · Data Lineage |
-| **AI Assistant** | AI Chat Playground · AI Data Testing · Custom Agent Builder · Validation Marketplace |
-| **Settings** | Alert Settings · Scheduled Reports · User Management |
+| **Home** | Overview Dashboard · Real-time KPIs · Activity Feed |
+| **Connections** | Data Connections · SQL Scratchpad Playground |
+| **Pipelines** | Validation Pipelines · **Tabular Data Diff** · **CI/CD Quality Gate** · Validation Runs History · GitOps Pipeline Versioning |
+| **Monitor** | Observability Intelligence · **FinOps Warehouse Cost Optimizer** · Incident Triage Board · Trend & Volume Validation · System Health · BI Dashboard Validation |
+| **Data Explorer** | Global Data Catalog · **AI PII & Sensitive Data Governance** · Table Lineage · **Column Lineage & Blast Radius Simulator** |
+| **Data Platform** | Declarative Orchestration DAGs · **Real-Time Stream Quality & DLQ** · **Lakehouse Inspector (Iceberg / Delta)** · Change Data Capture (CDC) · Schema Registry · Data Contracts · Reverse ETL Syncs |
+| **AI Assistant** | AI Studio Chat · **AI Synthetic Test Data & Chaos Studio** · AI Data Profiler & Testing · Validation Rule Marketplace · Custom Agent Builder |
+| **Settings** | Data Contracts Documentation · User Management & RBAC · Alerts & Webhooks · Scheduled Reports · AI Provider Settings · Ticketing Integrations (Jira/ServiceNow) · Developer Portal & API Keys · License & SaaS Billing |
 
 ---
 
@@ -391,6 +399,122 @@ Unauthenticated `/status` route showing live system health for external monitori
 
 ---
 
+## 🆕 New Enterprise-Grade Features (Aug 2026)
+
+### Change Data Capture (CDC) — Real-Time Data Replication
+- **Debezium Integration**: Native support for PostgreSQL, MySQL, SQL Server, Oracle, MongoDB CDC via Kafka Connect
+- **Log-Based CDC**: Captures INSERT/UPDATE/DELETE from database transaction logs with sub-second latency
+- **Schema Evolution**: Automatic schema change propagation with Avro/JSON Schema/Protobuf support
+- **Exactly-Once Processing**: Offset tracking with Kafka for guaranteed delivery
+- **Managed via Kafka Connect REST API**: Create, pause, resume, monitor connectors programmatically
+
+### Schema Registry — Multi-Format Schema Management
+- **Multi-Format Support**: Avro, JSON Schema, and Protobuf schemas with validation
+- **Compatibility Checking**: BACKWARD, FORWARD, FULL, and TRANSITIVE compatibility levels
+- **Schema Versioning**: Automatic version management with deduplication via schema hashing
+- **Schema Inference**: Generate schemas from sample data (records, CSV, JSON)
+- **REST API**: Confluent-compatible schema registry endpoints
+
+### Data Contracts — Declarative Data Governance
+- **Versioned Contracts**: Full contract lifecycle (draft → active → deprecated → archived)
+- **Schema Registry Integration**: Contracts linked to registered schemas for validation
+- **Breaking Change Detection**: Policy-driven enforcement (BLOCK, WARN, ALLOW)
+- **SLA Definitions**: Freshness SLAs, quality rules (not_null, unique, range), ownership
+- **Database Validation**: Validate contracts against live database schemas
+- **YAML Export/Import**: Portable contract definitions for CI/CD pipelines
+
+### Reverse ETL — Data Activation
+- **Destination Connectors**: Salesforce, HubSpot, Braze, Segment, Custom APIs, Databases, S3, Snowflake, BigQuery, Redshift
+- **Sync Modes**: INSERT, UPSERT, UPDATE, DELETE with configurable primary keys
+- **Incremental Sync**: Cursor-based incremental processing with watermark tracking
+- **Field Mapping**: Flexible source-to-destination field transformation
+- **Batching & Rate Limiting**: Configurable batch sizes and requests-per-second limits
+- **Execution Logs**: Detailed per-run logging with error tracking
+
+### Workflow Orchestration — Declarative, Event-Driven Pipelines
+- **DAG-Based Execution**: YAML-defined workflows with dependency resolution and parallel execution
+- **Node Types**: Validation, CDC Sync, Reverse ETL, dbt Run, SQL Script, Python Script, HTTP Request, Condition, Wait
+- **Event Triggers**: CDC changes, webhook events, schedule-based triggers
+- **Retry & Timeout Policies**: Configurable exponential backoff, max retries, node-level timeouts
+- **Visual DAG**: Topological execution order with level-based parallelism
+- **Run History**: Full execution state tracking with DAG visualization
+
+---
+
+---
+
+## 🔌 Model Context Protocol (MCP v2) Enterprise Integration
+
+Dequa ETL includes a native **Model Context Protocol (MCP v2)** server that enables autonomous AI agents (in **Antigravity**, **Cursor**, **Claude Desktop**, **VS Code**, **LangGraph**, **CrewAI**, **AutoGen**, and **OpenAI Agents SDK**) to discover database connections, generate 3-tier confidence column mappings (supporting 250+ columns), compute deterministic SHA-256 schema hashes, run dry-run simulations, enforce human approval gates, and execute high-speed vectorized DuckDB reconciliations.
+
+### 🛠 Available Enterprise MCP Tools
+
+All tools are exposed via standard dot-notation (`dequa.*`):
+
+| Tool Name | Role Required | Purpose | Description |
+| :--- | :--- | :--- | :--- |
+| `dequa.list_connections` | Viewer+ | Discovery | Lists active database connections, warehouses, and file sources scoped strictly to tenant. |
+| `dequa.prepare_strategy` | Analyst+ | Strategy & Auto-Mapping | Introspects schemas (250+ cols), calculates SHA-256 schema hash, classifies 3-tier confidence, and persists strategy with status `PENDING_SIMULATION`. |
+| `dequa.simulate_strategy` | Analyst+ | Pre-flight Dry-Run | Runs simulation on sampled records, forecasting runtime, memory MB, mismatch rate, and join key health score (`100/100`). Updates status to `SIMULATED`. |
+| `dequa.approve_strategy` | Approver+ | Governance Gate | Formally records human sign-off or rejection. **Mandatory gate: Blocks approval if simulation was not run (`SIMULATION_REQUIRED`).** Updates status to `APPROVED` or `REJECTED`. |
+| `dequa.execute_strategy` | Admin+ | Vectorized Execution | **Mandatory gates**: Enforces Admin role, Human Approval status, and re-validates SHA-256 schema hash against live database (aborts with `SCHEMA_CHANGED_REAPPROVAL_REQUIRED` if schema drifted). Executes vectorized DuckDB diff. |
+| `dequa.get_strategy_history` | Viewer+ | Immutable Audit Trail | Retrieves full chronological lifecycle event timeline (`CREATED`, `SIMULATED`, `APPROVED`, `EXECUTED`, `ROLLED_BACK`) from PostgreSQL `strategy_events`. |
+| `dequa.detect_schema_drift` | Viewer+ | Observability | Compares live table DDL against registered baselines to detect added, dropped, or mutated columns. |
+| `dequa.incident_rca` | Viewer+ | AI Diagnostics | Analyzes failure symptoms, pipeline execution logs, and returns root-cause analysis and remediation SQL. |
+| `dequa.apply_healing_patch` | Admin+ | Self-Healing | Applies vetted idempotent remediation SQL patch with rollback backup. |
+| `dequa.get_telemetry` | Viewer+ | Metrics & SRE | Returns real-time execution counters, memory residency, and OpenTelemetry / Prometheus stats. |
+
+### 🔄 The 4-Stage Strategy & Approval Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_SIMULATION : dequa.prepare_strategy()
+    PENDING_SIMULATION --> SIMULATED : dequa.simulate_strategy()
+    PENDING_SIMULATION --> [*] : (Approval Blocked: SIMULATION_REQUIRED)
+    SIMULATED --> APPROVED : dequa.approve_strategy(approved=True)
+    SIMULATED --> REJECTED : dequa.approve_strategy(approved=False)
+    APPROVED --> EXECUTED : dequa.execute_strategy()
+    APPROVED --> [*] : (Execution Blocked if Schema Drifted: SCHEMA_CHANGED_REAPPROVAL_REQUIRED)
+    EXECUTED --> [*]
+```
+
+### 🧪 How to Test MCP Manually
+
+1. **Interactive Console Runner (5 Seconds)**:
+   ```bash
+   python backend/scripts/manual_test_mcp.py
+   # In WSL: python.exe backend/scripts/manual_test_mcp.py
+   ```
+2. **Official Web Browser MCP Inspector UI**:
+   ```bash
+   cd backend
+   npx @modelcontextprotocol/inspector python -m app.mcp.cli
+   ```
+3. **Antigravity / Cursor IDE Integration**:
+   Configure `.cursor/mcp.json` or `~/.gemini/config/mcp_config.json`:
+   ```json
+   {
+     "mcpServers": {
+       "dequa-etl": {
+         "command": "python",
+         "args": ["-m", "app.mcp.cli"],
+         "cwd": "/path/to/Dequa-ETL-Tool/backend",
+         "env": {
+           "DATABASE_URL": "postgresql+psycopg2://postgres_user:postgres_pass@localhost:5433/etl_saas_db"
+         }
+       }
+     }
+   }
+   ```
+
+4. **Python REPL (Step-by-Step Manual Calls)**:
+   ```python
+   from app.mcp.server import dequa_list_connections, dequa_prepare_strategy
+   print(dequa_list_connections(tenant_id=10))
+   ```
+
+---
+
 ## Architecture & Stack
 
 | Layer | Technology |
@@ -509,12 +633,14 @@ http://localhost:8000/force-seed
 
 ## Default Credentials
 
+*(When `SEED_DEV_DATA=true` is enabled in `.env` for local development)*
+
 | Role | Email | Password |
 |---|---|---|
-| Super Admin | `super@dequa.com` | `password` |
-| Tenant Admin | `admin@dequa.com` | `password` |
-| Data Engineer | `engineer@dequa.com` | `password` |
-| Viewer (read-only) | `viewer@dequa.com` | `password` |
+| Super Admin | `super@dequa.com` | `Admin123!` |
+| Tenant Admin | `admin@dequa.com` | `Admin123!` |
+| Data Engineer | `engineer@dequa.com` | `Admin123!` |
+| Viewer (read-only) | `viewer@dequa.com` | `Admin123!` |
 
 ---
 
@@ -564,54 +690,36 @@ etl_agent_saas/
 │   │   │   ├── observability.py   # Trend & Volume Validation API
 │   │   │   ├── incidents.py
 │   │   │   ├── ai.py
+│   │   │   ├── cdc.py             # Change Data Capture endpoints
+│   │   │   ├── schema_registry.py # Schema Registry endpoints
+│   │   │   ├── data_contracts.py  # Data Contracts endpoints
+│   │   │   ├── reverse_etl.py     # Reverse ETL endpoints
+│   │   │   ├── orchestration.py   # Workflow Orchestration endpoints
 │   │   │   └── ...
 │   │   ├── services/              # Business logic & AI services
-│   │   │   ├── scheduler_service.py   # APScheduler (pipelines + trend checks)
-│   │   │   ├── observability.py       # Row-count trend engine
-│   │   │   ├── incident_triage.py     # AI auto-triage (P11-1)
-│   │   │   ├── rag_service.py         # Documentation RAG (P11-2)
-│   │   │   ├── alert_dedup_service.py # Alert deduplication (P11-3)
-│   │   │   ├── summary_service.py     # AI executive summaries (P11-4)
-│   │   │   ├── coverage_scorer.py     # Validation coverage score (P11-5)
-│   │   │   ├── sql_advisor.py         # SQL optimisation advisor (P11-6)
-│   │   │   ├── marketplace_service.py # Validation packs (P11-7)
-│   │   │   ├── data_profiler.py       # Column statistical profiler
-│   │   │   ├── mismatch_advisor.py    # Reconciliation root-cause advisor
-│   │   │   ├── vault_service.py       # HashiCorp Vault secrets
-│   │   │   ├── streaming_engine.py    # Real-time stream validation
-│   │   │   └── hash_recon.py          # Checksum-based fast comparison
-│   │   ├── database/
-│   │   │   ├── models.py          # SQLAlchemy ORM models
-│   │   │   └── session.py
-│   │   ├── schemas/core.py        # Pydantic request/response schemas
-│   │   ├── agents/                # CrewAI specialist agents
-│   │   └── core/                  # Settings, security, JWT
-│   └── alembic/versions/          # Database migration scripts
-├── frontend/
-│   └── src/
-│       ├── components/            # All page components
-│       │   ├── Dashboard.tsx
-│       │   ├── PipelineWizard.tsx
-│       │   ├── ValidationHistory.tsx
-│       │   ├── DataConnections.tsx
-│       │   ├── IncidentBoard.tsx
-│       │   ├── SystemHealth.tsx
-│       │   ├── TrendValidation.tsx
-│       │   ├── DataCatalog.tsx
-│       │   ├── DataLineage.tsx
-│       │   ├── AIChatPlayground.tsx
-│       │   ├── AIDataTesting.tsx
-│       │   ├── CustomAgentBuilder.tsx
-│       │   ├── ValidationMarketplace.tsx
-│       │   ├── AlertSettings.tsx
-│       │   ├── ScheduledReports.tsx
-│       │   ├── UserManagement.tsx
-│       │   ├── Documentation.tsx
-│       │   ├── GlobalSearch.tsx        # Ctrl+K command palette
-│       │   ├── OnboardingWizard.tsx    # First-launch tour
-│       │   ├── AIDiagnosticsDrawer.tsx # Per-run AI diagnostics
-│       │   ├── FormatConverterStep.tsx # Pipeline format converter
-│       │   └── MultiplayerCursors.tsx  # Real-time presence
+│   │   │   ├── scheduler_service.py       # APScheduler (pipelines + trend checks)
+│   │   │   ├── observability.py           # Row-count trend engine
+│   │   ├── services/              # Business logic & AI services
+│   │   │   ├── scheduler_service.py       # APScheduler (pipelines + trend checks)
+│   │   │   ├── observability.py           # Row-count trend engine
+│   │   │   ├── incident_triage.py         # AI auto-triage (P11-1)
+│   │   │   ├── rag_service.py             # Documentation RAG (P11-2)
+│   │   │   ├── alert_dedup_service.py     # Alert deduplication (P11-3)
+│   │   │   ├── summary_service.py         # AI executive summaries (P11-4)
+│   │   │   ├── coverage_scorer.py         # Validation coverage score (P11-5)
+│   │   │   ├── finops_service.py          # FinOps & Cloud Warehouse Cost Optimizer
+│   │   │   ├── data_diff_service.py       # Tabular Visual Diff & Mutation Engine
+│   │   │   ├── synthetic_data_service.py  # AI Synthetic Data & Chaos Generator
+│   │   │   ├── pii_discovery_service.py   # AI PII & Sensitive Data Governance
+│   │   │   ├── lakehouse_inspector.py     # Apache Iceberg & Delta Lake Inspector
+│   │   │   ├── cicd_gate_service.py       # CI/CD Pre-Merge Quality Gate & PR Bot
+│   │   │   ├── column_lineage_service.py  # Column Lineage & Blast Radius Simulator
+│   │   │   ├── streaming_monitor.py       # Real-Time Stream Quality & DLQ Manager
+│   │   │   ├── cdc_service.py             # Change Data Capture (Debezium/Kafka Connect)
+│   │   │   ├── schema_registry_service.py # Schema Registry (Avro/JSON/Protobuf)
+│   │   │   ├── data_contract_service.py   # Versioned Data Contracts
+│   │   │   ├── reverse_etl_service.py     # Reverse ETL (Data Activation)
+│   │   │   └── orchestration_service.py   # Declarative Workflow Orchestration
 │       ├── services/api.ts        # API client (live + simulated modes)
 │       ├── utils/
 │       │   ├── toast.ts           # Toast notification utility

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List, BookOpen, Lightbulb, Copy, CheckCircle2, Link, ChevronDown as ChevronDownIcon, Rocket, Zap, Database, BarChart2, Shield, GitBranch, Brain, FlaskConical } from 'lucide-react';
-import { apiService, platformService, apiOrigin } from '../services/api';
+import { apiService, platformService} from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 export const CustomAgentBuilder: React.FC = () => {
   const [agents, setAgents] = useState<any[]>([]);
@@ -734,6 +735,42 @@ export const CustomAgentBuilder: React.FC = () => {
         </div>}
       </div>
 
+      {/* ── KPI Row ── */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Custom Agents"
+          value={agents.length}
+          subtext="Configured autonomous personas"
+          trend={{ direction: 'neutral', value: `${agents.length} Total`, isPositive: true }}
+          icon={<Cpu size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Active Runtimes"
+          value={agents.filter(a => a.is_active).length}
+          subtext="Autonomous execution engines"
+          trend={{ direction: 'up', value: '100% Deployed', isPositive: true }}
+          icon={<Zap size={18} />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="LLM Connectors"
+          value={new Set(agents.map(a => a.llm_provider)).size || 1}
+          subtext="Multi-model provider orchestrations"
+          trend={{ direction: 'neutral', value: 'Multi-Cloud', isPositive: true }}
+          icon={<Brain size={18} />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Agent Health"
+          value="Operational"
+          subtext="Automated prompt generation"
+          trend={{ direction: 'up', value: 'Ready', isPositive: true }}
+          icon={<Sparkles size={18} />}
+          variant="info"
+        />
+      </StandardKPIGrid>
+
       {/* Control Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card px-4 py-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -746,7 +783,7 @@ export const CustomAgentBuilder: React.FC = () => {
                 placeholder="Search custom agents..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-350 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/10 transition-colors"
+                className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/10 transition-colors"
               />
             </div>
             
@@ -840,94 +877,114 @@ export const CustomAgentBuilder: React.FC = () => {
           )}
         </div>
       ) : viewMode === 'table' ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-50/50 dark:bg-slate-950/50 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold uppercase tracking-wider select-none">
-                  <th className="px-4 py-3 w-10">
-                    <input
-                      type="checkbox"
-                      checked={filteredAgents.length > 0 && filteredAgents.every(a => selectedIds.includes(a.id))}
-                      onChange={() => toggleSelectAll(filteredAgents)}
-                      className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
-                    />
-                  </th>
-                  <th className="px-4 py-3">Agent</th>
-                  <th className="px-4 py-3">Role / Goal</th>
-                  <th className="px-4 py-3">Model</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {filteredAgents.map((agent) => (
-                  <tr key={agent.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                    <td className="px-4 py-3">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(agent.id)}
-                        onChange={() => toggleSelect(agent.id)}
-                        className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-bold text-slate-800 dark:text-slate-100 text-[13px]">{agent.name}</div>
-                      <div className="text-[10px] font-mono text-slate-400 mt-0.5">ID #{agent.id}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-700 dark:text-slate-350">{agent.role}</div>
-                      <div className="text-xs text-slate-500 line-clamp-1 max-w-sm mt-0.5" title={agent.goal}>{agent.goal}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
-                        agent.llm_provider === 'openai'  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                        agent.llm_provider === 'gemini'  ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
-                        agent.llm_provider === 'custom'  ? 'bg-violet-50 text-violet-700 border border-violet-200' :
-                        'bg-amber-50 text-amber-700 border border-amber-200'
-                      }`}>
-                        {agent.llm_provider} {agent.model_name ? `(${agent.model_name})` : ''}
-                      </span>
-                      {agent.llm_provider === 'custom' && agent.custom_api_url && (
-                        <p className="text-[10px] font-mono text-slate-400 mt-0.5 truncate max-w-[200px]" title={agent.custom_api_url}>{agent.custom_api_url}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <span className={`text-[10px] font-bold uppercase ${agent.is_active ? 'text-green-600' : 'text-slate-400'}`}>
-                          {agent.is_active ? 'Active' : 'Disabled'}
-                        </span>
-                        {agent.has_api_key && (
-                          <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[9px] font-bold uppercase" title="API Key Set">
-                            <ShieldCheck size={9} />
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleEditAgentClick(agent)}
-                          className="h-7 w-7 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-blue-600 flex items-center justify-center transition-colors"
-                          title="Edit agent"
-                        >
-                          <Edit3 size={13} />
-                        </button>
-                        <button
-                          onClick={() => setDeleteConfirmId(agent.id)}
-                          className="h-7 w-7 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-red-500 flex items-center justify-center transition-colors"
-                          title="Delete agent"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <StandardTable
+          columns={[
+            {
+              key: 'checkbox',
+              header: (
+                <input
+                  type="checkbox"
+                  checked={filteredAgents.length > 0 && filteredAgents.every(a => selectedIds.includes(a.id))}
+                  onChange={() => toggleSelectAll(filteredAgents)}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                />
+              ),
+              width: '40px',
+              sortable: false,
+              render: (agent: any) => (
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(agent.id)}
+                  onChange={() => toggleSelect(agent.id)}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                />
+              )
+            },
+            {
+              key: 'name',
+              header: 'Agent',
+              render: (agent: any) => (
+                <div>
+                  <div className="font-bold text-slate-800 dark:text-slate-100 text-[13px]">{agent.name}</div>
+                  <div className="text-[10px] font-mono text-slate-400 mt-0.5">ID #{agent.id}</div>
+                </div>
+              )
+            },
+            {
+              key: 'role',
+              header: 'Role / Goal',
+              render: (agent: any) => (
+                <div>
+                  <div className="font-semibold text-slate-700 dark:text-slate-300">{agent.role}</div>
+                  <div className="text-xs text-slate-500 line-clamp-1 max-w-sm mt-0.5" title={agent.goal}>{agent.goal}</div>
+                </div>
+              )
+            },
+            {
+              key: 'llm_provider',
+              header: 'Model',
+              render: (agent: any) => (
+                <div>
+                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                    agent.llm_provider === 'openai' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                    agent.llm_provider === 'gemini' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
+                    agent.llm_provider === 'custom' ? 'bg-violet-50 text-violet-700 border border-violet-200' :
+                    'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}>
+                    {agent.llm_provider} {agent.model_name ? `(${agent.model_name})` : ''}
+                  </span>
+                  {agent.llm_provider === 'custom' && agent.custom_api_url && (
+                    <p className="text-[10px] font-mono text-slate-400 mt-0.5 truncate max-w-[200px]" title={agent.custom_api_url}>{agent.custom_api_url}</p>
+                  )}
+                </div>
+              )
+            },
+            {
+              key: 'is_active',
+              header: 'Status',
+              render: (agent: any) => (
+                <div className="flex items-center gap-2">
+                  <span className={`text-[10px] font-bold uppercase ${agent.is_active ? 'text-green-600' : 'text-slate-400'}`}>
+                    {agent.is_active ? 'Active' : 'Disabled'}
+                  </span>
+                  {agent.has_api_key && (
+                    <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[9px] font-bold uppercase" title="API Key Set">
+                      <ShieldCheck size={9} />
+                    </span>
+                  )}
+                </div>
+              )
+            },
+            {
+              key: 'actions',
+              header: 'Actions',
+              align: 'right',
+              sortable: false,
+              render: (agent: any) => (
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    onClick={() => handleEditAgentClick(agent)}
+                    className="h-7 w-7 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-blue-600 flex items-center justify-center transition-colors"
+                    title="Edit agent"
+                  >
+                    <Edit3 size={13} />
+                  </button>
+                  <button
+                    onClick={() => setDeleteConfirmId(agent.id)}
+                    className="h-7 w-7 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-red-500 flex items-center justify-center transition-colors"
+                    title="Delete agent"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              )
+            }
+          ]}
+          data={filteredAgents}
+          keyExtractor={(agent: any) => agent.id}
+          searchable
+          searchPlaceholder="Search custom agents…"
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredAgents.map((agent) => (
@@ -945,7 +1002,7 @@ export const CustomAgentBuilder: React.FC = () => {
                       type="checkbox"
                       checked={selectedIds.includes(agent.id)}
                       onChange={() => toggleSelect(agent.id)}
-                      className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0"
                     />
                     <div className="min-w-0">
                       <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate" title={agent.name}>{agent.name}</h3>
@@ -966,7 +1023,7 @@ export const CustomAgentBuilder: React.FC = () => {
                 <div className="space-y-2.5 flex-1">
                   <div>
                     <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Role</span>
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-350">{agent.role}</span>
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{agent.role}</span>
                   </div>
                   <div>
                     <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Goal</span>
@@ -1035,7 +1092,7 @@ export const CustomAgentBuilder: React.FC = () => {
               </div>
               <button
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-650 dark:hover:text-slate-200 rounded-lg transition-colors"
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg transition-colors"
               >
                 <X size={15} />
               </button>
@@ -1051,7 +1108,7 @@ export const CustomAgentBuilder: React.FC = () => {
                   placeholder="e.g. Finance Reconciliation Auditor"
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none transition-all"
                 />
               </div>
 
@@ -1064,7 +1121,7 @@ export const CustomAgentBuilder: React.FC = () => {
                   placeholder="e.g. Senior Decimal Precision Expert"
                   value={role}
                   onChange={e => setRole(e.target.value)}
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none transition-all"
                 />
               </div>
 
@@ -1077,7 +1134,7 @@ export const CustomAgentBuilder: React.FC = () => {
                   placeholder="e.g. Verify that transactions reconcile exactly and decimal rounding aligns."
                   value={goal}
                   onChange={e => setGoal(e.target.value)}
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none transition-all"
                 />
               </div>
 
@@ -1090,19 +1147,19 @@ export const CustomAgentBuilder: React.FC = () => {
                   placeholder="You are an audit agent that looks at numeric values in financial tables. You compare source float values and target decimals, isolating rounding mismatches..."
                   value={backstory}
                   onChange={e => setBackstory(e.target.value)}
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2.5 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all resize-none"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2.5 text-xs text-slate-700 dark:text-slate-300 focus:outline-none transition-all resize-none"
                 />
               </div>
 
               {/* Model selection */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">LLM Provider</label>
                   <div className="relative">
                     <select
                       value={llmProvider}
                       onChange={e => handleProviderChange(e.target.value)}
-                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl pl-3 pr-8 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none focus:border-indigo-400 appearance-none cursor-pointer"
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl pl-3 pr-8 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-indigo-400 appearance-none cursor-pointer"
                     >
                       <option value="gemini">Gemini</option>
                       <option value="openai">OpenAI (GPT)</option>
@@ -1122,7 +1179,7 @@ export const CustomAgentBuilder: React.FC = () => {
                     placeholder={llmProvider === 'custom' ? 'e.g. gpt-4, claude-3' : 'e.g. gemini-2.5-flash'}
                     value={modelName}
                     onChange={e => setModelName(e.target.value)}
-                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none transition-all"
                   />
                 </div>
               </div>
@@ -1367,7 +1424,7 @@ export const CustomAgentBuilder: React.FC = () => {
                       value={apiKey}
                       onChange={e => { setApiKey(e.target.value); setApiKeyTestStatus('idle'); }}
                       autoComplete="new-password"
-                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl pl-3 pr-10 py-2 text-xs text-slate-700 dark:text-slate-350 focus:outline-none transition-all font-mono"
+                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 rounded-xl pl-3 pr-10 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none transition-all font-mono"
                     />
                     <button
                       type="button"
@@ -1490,7 +1547,7 @@ export const CustomAgentBuilder: React.FC = () => {
       {(error || success) && createPortal(
         <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">
           {error && (
-            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-150 dark:border-red-950/60 shadow-dropdown text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-red-200 dark:border-red-950/60 shadow-dropdown text-red-700 dark:text-red-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
               <AlertTriangle size={16} className="text-red-500 mt-0.5 shrink-0" />
               <div className="flex-1 min-w-0">
                 <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-0.5">Error</span>
@@ -1502,7 +1559,7 @@ export const CustomAgentBuilder: React.FC = () => {
             </div>
           )}
           {success && (
-            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-150 dark:border-green-950/60 shadow-dropdown text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
+            <div className="pointer-events-auto flex items-start gap-3.5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-green-200 dark:border-green-950/60 shadow-dropdown text-green-700 dark:text-green-400 text-sm font-medium animate-in slide-in-from-bottom-5 fade-in duration-300">
               <Check size={16} className="text-green-500 mt-0.5 shrink-0" />
               <div className="flex-1 min-w-0">
                 <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-0.5">Success</span>

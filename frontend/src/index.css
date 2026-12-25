@@ -147,11 +147,11 @@
 
   /* Cards */
   .card {
-    @apply bg-white border border-slate-200 rounded-xl shadow-card dark:bg-slate-900 dark:border-slate-800;
+    @apply bg-white border border-slate-200/90 rounded-2xl shadow-sm dark:bg-slate-900 dark:border-slate-800;
   }
 
   .card-hover {
-    @apply hover:shadow-card-hover hover:border-slate-300 transition-all duration-200 dark:hover:border-slate-700;
+    @apply hover:shadow-md hover:border-slate-300 transition-all duration-200 dark:hover:border-slate-700;
   }
 
   /* Buttons */
@@ -269,27 +269,27 @@
 
   /* Table */
   .table-wrapper {
-    @apply w-full overflow-x-auto;
+    @apply w-full overflow-x-auto rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm;
   }
 
   .data-table {
-    @apply w-full text-sm text-left border-collapse;
+    @apply w-full text-xs sm:text-sm text-left border-collapse;
   }
 
   .data-table thead tr {
-    @apply border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60;
+    @apply border-b border-slate-200/90 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/80;
   }
 
   .data-table thead th {
-    @apply px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap dark:text-slate-400;
+    @apply px-5 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap dark:text-slate-400;
   }
 
   .data-table tbody tr {
-    @apply border-b border-slate-100 hover:bg-slate-50 transition-colors duration-100 dark:border-slate-800 dark:hover:bg-slate-800/40;
+    @apply border-b border-slate-100/90 hover:bg-slate-50/70 transition-colors duration-150 dark:border-slate-800/80 dark:hover:bg-slate-800/40;
   }
 
   .data-table tbody td {
-    @apply px-4 py-2.5 text-slate-700 dark:text-slate-300;
+    @apply px-5 py-4 text-slate-700 dark:text-slate-300 font-medium;
   }
 
   /* Status badges */
@@ -328,7 +328,7 @@
 
   /* KPI Card accents */
   .kpi-card {
-    @apply bg-white border border-slate-200 rounded-xl p-4 shadow-card dark:bg-slate-900 dark:border-slate-800;
+    @apply bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-sm hover:shadow-md transition-all duration-200 dark:bg-slate-900 dark:border-slate-800;
   }
 
   .kpi-card-blue {
@@ -978,13 +978,13 @@ header {
 }
 
 /* ── Pagination bars — dark mode ─────────────────────────────────────────────
-   text-slate-550 is not a real Tailwind token so no colour is compiled for it
+   text-slate-500 is not a real Tailwind token so no colour is compiled for it
    — it falls back to inherited black. Fix it, plus page-button border/text/hover
    that are missing dark: variants across AlertSettings, Dashboard, DataCatalog,
    DataConnections, DataLineage, PipelineWizard, ScheduledReports, UserManagement */
 
 /* "Rows per page" label, count text, separator */
-[data-theme="dark"] .text-slate-550 {
+[data-theme="dark"] .text-slate-500 {
   color: #94a3b8;
 }
 
@@ -1038,3 +1038,201 @@ header {
 [data-theme="dark"] .mx-2.text-slate-200 {
   color: #334155;
 }
+
+/* ============ FLOW DESIGN SYSTEM FOR AIChatPlayground & PLATFORM ============ */
+@keyframes flowFiberDrift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.flow-fiber-line {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, #38bdf8 30%, #6366f1 50%, #ec4899 75%, transparent 100%);
+  background-size: 200% 100%;
+  animation: flowFiberDrift 6s ease-in-out infinite;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.flow-gradient-text {
+  background: linear-gradient(135deg, #38bdf8 0%, #818cf8 50%, #c084fc 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.flow-card {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="dark"] .flow-card {
+  box-shadow: 0 4px 24px -2px rgba(0, 0, 0, 0.4), inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.flow-card:hover {
+  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.12), inset 0 1px 0 0 rgba(255, 255, 255, 0.2);
+}
+
+[data-theme="dark"] .flow-card:hover {
+  box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 0 rgba(255, 255, 255, 0.15);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DESIGN AUDIT 2026-09-21 — dead "half-step" Tailwind token compatibility map
+   ----------------------------------------------------------------------------
+   ~86 fake tokens (slate-150…905, blue-450/755, emerald-450, …) are used across
+   24 components but are NOT defined in tailwind.config.js, so Tailwind never
+   compiles a colour for them. Map each dead class to the nearest real Tailwind
+   step so elements render as intended instead of inheriting black/transparent.
+   Category: DESIGN-TOKEN-DEAD-CLASS (see DESIGN AUDIT REPORT 2026-09-21).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Slate (light) ─────────────────────────────────────────────────────────── */
+.text-slate-200 { color: #e2e8f0; }            /* ≈ slate-200 */
+.text-slate-300 { color: #94a3b8; }            /* ≈ slate-400 */
+.text-slate-400 { color: #64748b; }            /* ≈ slate-500 */
+.text-slate-500 { color: #475569; }            /* ≈ slate-600 */
+.text-slate-500 { color: #475569; }            /* ≈ slate-600 */
+.text-slate-600 { color: #334155; }            /* ≈ slate-700 */
+.text-slate-700 { color: #1e293b; }            /* ≈ slate-800 */
+.text-slate-700 { color: #1e293b; }            /* ≈ slate-800 */
+.text-slate-800 { color: #0f172a; }            /* ≈ slate-900 */
+
+.placeholder-slate-450::placeholder { color: #64748b; }
+.placeholder-slate-550::placeholder { color: #475569; }
+
+.border-slate-200 { border-color: #e2e8f0; }   /* ≈ slate-200 */
+.border-slate-200 { border-color: #cbd5e1; }   /* ≈ slate-300 */
+.border-slate-300 { border-color: #94a3b8; }   /* ≈ slate-400 */
+.border-slate-700 { border-color: #1e293b; }   /* ≈ slate-800 */
+.border-slate-800 { border-color: #0f172a; }   /* ≈ slate-900 */
+.border-slate-200\/40 { border-color: rgb(226 232 240 / 0.4); }  /* slate-200 @ 40% */
+.border-slate-200\/20 { border-color: rgb(203 213 225 / 0.2); }  /* slate-300 @ 20% */
+.border-slate-500\/20 { border-color: rgb(71 85 105 / 0.2); }    /* slate-600 @ 20% */
+
+.bg-slate-200 { background-color: #e2e8f0; }
+.bg-slate-700 { background-color: #1e293b; }
+.bg-slate-800 { background-color: #0f172a; }
+.bg-slate-800\/10 { background-color: rgb(15 23 42 / 0.1); }
+
+/* ── Slate (dark) ──────────────────────────────────────────────────────────── */
+[data-theme="dark"] .dark\:text-slate-200 { color: #e2e8f0; }
+[data-theme="dark"] .dark\:text-slate-200 { color: #cbd5e1; }
+[data-theme="dark"] .dark\:text-slate-300 { color: #cbd5e1; }
+[data-theme="dark"] .dark\:text-slate-400 { color: #94a3b8; }
+[data-theme="dark"] .dark\:text-slate-500 { color: #94a3b8; }
+[data-theme="dark"] .dark\:text-slate-600 { color: #64748b; }
+
+[data-theme="dark"] .dark\:border-slate-700 { border-color: #334155; } /* ≈ slate-700 */
+[data-theme="dark"] .dark\:border-slate-800 { border-color: #334155; }
+[data-theme="dark"] .dark\:border-slate-800 { border-color: #334155; }
+[data-theme="dark"] .dark\:border-slate-800\/50 { border-color: rgb(51 65 85 / 0.5); }
+
+[data-theme="dark"] .dark\:divide-slate-850\/50 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgb(51 65 85 / 0.5);
+}
+
+[data-theme="dark"] .dark\:bg-slate-700 { background-color: #1e293b; }
+[data-theme="dark"] .dark\:bg-slate-800 { background-color: #1e293b; }
+[data-theme="dark"] .dark\:bg-slate-800 { background-color: #0f172a; }
+[data-theme="dark"] .dark\:bg-slate-800\/50 { background-color: rgb(15 23 42 / 0.5); }
+[data-theme="dark"] .dark\:bg-slate-900\/50 { background-color: rgb(2 6 23 / 0.5); }
+
+/* ── blue ──────────────────────────────────────────────────────────────────── */
+.text-blue-400 { color: #3b82f6; }             /* ≈ blue-500 */
+.text-blue-600 { color: #2563eb; }             /* ≈ blue-600 */
+.text-blue-700 { color: #1d4ed8; }             /* ≈ blue-700 */
+.bg-blue-700 { background-color: #1e40af; }    /* ≈ blue-800 */
+.border-blue-200\/40 { border-color: rgb(191 219 254 / 0.4); }  /* blue-200 @ 40% */
+.ring-blue-500 { --tw-ring-color: #3b82f6; }
+[data-theme="dark"] .dark\:text-blue-400 { color: #60a5fa; }    /* ≈ blue-400 */
+
+/* ── emerald / green ───────────────────────────────────────────────────────── */
+.text-emerald-400 { color: #10b981; }          /* ≈ emerald-500 */
+.text-emerald-600 { color: #059669; }          /* ≈ emerald-600 */
+.border-emerald-200 { border-color: #6ee7b7; } /* ≈ emerald-300 */
+.border-emerald-300 { border-color: #34d399; } /* ≈ emerald-400 */
+.border-green-200 { border-color: #bbf7d0; }   /* ≈ green-200 */
+[data-theme="dark"] .dark\:text-emerald-400 { color: #34d399; } /* ≈ emerald-400 */
+[data-theme="dark"] .dark\:text-green-400 { color: #4ade80; }   /* ≈ green-400 */
+
+/* ── amber ─────────────────────────────────────────────────────────────────── */
+.text-amber-500 { color: #d97706; }            /* ≈ amber-600 */
+.text-amber-600 { color: #b45309; }            /* ≈ amber-700 */
+.border-amber-200 { border-color: #fcd34d; }   /* ≈ amber-300 */
+.border-amber-300 { border-color: #fbbf24; }   /* ≈ amber-400 */
+[data-theme="dark"] .dark\:text-amber-400 { color: #fbbf24; }  /* ≈ amber-400 */
+[data-theme="dark"] .dark\:text-amber-500 { color: #f59e0b; }  /* ≈ amber-500 */
+
+/* ── red ───────────────────────────────────────────────────────────────────── */
+.text-red-500 { color: #dc2626; }              /* ≈ red-600 */
+.text-red-600 { color: #dc2626; }              /* ≈ red-600 */
+.text-red-700 { color: #991b1b; }              /* ≈ red-800 */
+.bg-red-600 { background-color: #dc2626; }
+.bg-red-700 { background-color: #991b1b; }
+.border-red-200 { border-color: #fecaca; }     /* ≈ red-200 */
+[data-theme="dark"] .dark\:text-red-400 { color: #f87171; }    /* ≈ red-400 */
+[data-theme="dark"] .dark\:border-red-800 { border-color: #7f1d1d; } /* ≈ red-900 */
+
+/* ── purple / indigo ───────────────────────────────────────────────────────── */
+.text-purple-500 { color: #9333ea; }           /* ≈ purple-600 */
+.text-purple-600 { color: #7e22ce; }           /* ≈ purple-700 */
+.text-indigo-600 { color: #4f46e5; }           /* ≈ indigo-600 */
+.text-indigo-700 { color: #3730a3; }           /* ≈ indigo-800 */
+.bg-indigo-600 { background-color: #4f46e5; }
+.bg-indigo-800 { background-color: #312e81; }
+.border-indigo-200 { border-color: #c7d2fe; }  /* ≈ indigo-200 */
+[data-theme="dark"] .dark\:border-indigo-800 { border-color: #312e81; }
+
+/* ── misc (StatusPage gradient bar) ────────────────────────────────────────── */
+.border-teal-300 { border-color: #2dd4bf; }    /* ≈ teal-400 */
+.border-rose-300 { border-color: #fb7185; }    /* ≈ rose-400 */
+.from-blue-500 {
+  --tw-gradient-from: #3b82f6;
+  --tw-gradient-to: rgb(59 130 246 / 0);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+.via-indigo-600 {
+  --tw-gradient-via: #4f46e5;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-via), var(--tw-gradient-to);
+}
+
+/* ── Supplement 2 (additional half-steps found in scan) ────────────────────── */
+/* slate — light */
+.text-slate-300 { color: #94a3b8; }            /* ≈ slate-400 */
+.text-slate-400 { color: #64748b; }            /* ≈ slate-500 */
+.text-slate-400 { color: #64748b; }            /* ≈ slate-500 */
+.text-slate-600 { color: #334155; }            /* ≈ slate-700 */
+.border-slate-100 { border-color: #e2e8f0; }   /* ≈ slate-200 */
+.border-slate-200 { border-color: #cbd5e1; }   /* ≈ slate-300 */
+.border-slate-300 { border-color: #94a3b8; }   /* ≈ slate-400 */
+.bg-slate-800 { background-color: #0f172a; }   /* ≈ slate-900 */
+/* slate — dark */
+[data-theme="dark"] .dark\:text-slate-200 { color: #cbd5e1; }
+[data-theme="dark"] .dark\:text-slate-300 { color: #cbd5e1; }
+[data-theme="dark"] .dark\:text-slate-300 { color: #cbd5e1; }
+[data-theme="dark"] .dark\:text-slate-400 { color: #94a3b8; }
+[data-theme="dark"] .dark\:text-slate-500 { color: #94a3b8; }
+[data-theme="dark"] .dark\:text-slate-600 { color: #64748b; }
+/* other families */
+.text-blue-600 { color: #2563eb; }             /* ≈ blue-600 */
+.text-red-600 { color: #dc2626; }              /* ≈ red-600 */
+.border-emerald-200\/20 { border-color: rgb(167 243 208 / 0.2); }  /* emerald-200 @ 20% */
+[data-theme="dark"] .dark\:text-blue-400 { color: #60a5fa; }
+[data-theme="dark"] .dark\:text-blue-400 { color: #60a5fa; }
+[data-theme="dark"] .dark\:text-indigo-400 { color: #818cf8; }     /* ≈ indigo-400 */
+[data-theme="dark"] .dark\:text-amber-400 { color: #fbbf24; }      /* ≈ amber-400 */
+[data-theme="dark"] .dark\:text-rose-400 { color: #fb7185; }       /* ≈ rose-400 */
+/* red/rose 955 (near-black washes) + final slate-955 */
+.bg-red-950\/20 { background-color: rgb(69 10 10 / 0.2); }         /* red-950 @ 20% */
+[data-theme="dark"] .dark\:bg-red-950\/40 { background-color: rgb(69 10 10 / 0.4); }
+[data-theme="dark"] .dark\:bg-rose-950\/20 { background-color: rgb(76 5 25 / 0.2); } /* rose-950 @ 20% */
+[data-theme="dark"] .dark\:bg-slate-950 { background-color: #020617; }              /* slate-950 */
+[data-theme="dark"] .dark\:border-red-950\/60 { border-color: rgb(69 10 10 / 0.6); }

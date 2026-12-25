@@ -14,6 +14,7 @@ from app.database.session import get_db
 from app.database import models
 from app.schemas import core as schemas
 from app.api import deps
+from app.core.config import resolve_file_connection_path
 
 # ---------------------------------------------------------------------------
 # Per-process SQLAlchemy engine cache — avoids creating a new engine (and
@@ -416,10 +417,9 @@ def test_saved_connection(
     conn.connection_details = details
     db.add(conn)
     db.commit()
-
-    if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result["message"])
     return result
+
+
 
 
 _SFTP_EXTS = ('.csv', '.json', '.xlsx', '.xls')
@@ -577,24 +577,37 @@ def _run_file_query(conn_details: dict, sql: str):
     import os
     from datetime import datetime
 
-    folder_path = conn_details.get('folder_path') or conn_details.get('database') or 'test_files'
+    raw_folder = conn_details.get('folder_path') or conn_details.get('database') or 'test_files'
+    folder_path = resolve_file_connection_path(raw_folder)
     db = duckdb.connect(':memory:')
 
+    registered_files = []
     if os.path.exists(folder_path):
         for fname in os.listdir(folder_path):
             fpath = os.path.join(folder_path, fname)
             try:
                 if fname.lower().endswith('.csv'):
-                    df = pd.read_csv(fpath)
+                    df = pd.read_csv(fpath, low_memory=False)
                 elif fname.lower().endswith('.json'):
                     df = pd.read_json(fpath)
                 elif fname.lower().endswith(('.xlsx', '.xls')):
                     df = pd.read_excel(fpath)
                 else:
                     continue
+                df.columns = [str(c).strip() for c in df.columns]
                 db.register(fname, df)
+                registered_files.append(fname)
             except Exception as e:
                 print(f"[FileQuery] Could not load {fname}: {e}")
+
+    # Auto-quote registered filenames with spaces or dots in sql if they appear unquoted,
+    # and strip any schema prefixes like "public.file.csv" or public."file.csv".
+    # Sort longest names first to prevent substring collision (e.g. 'Amazon Sale Report.csv' vs 'Sale Report.csv')
+    import re
+    for fname in sorted(registered_files, key=len, reverse=True):
+        esc = re.escape(fname)
+        pattern = rf'"[a-zA-Z0-9_]+\.{esc}"|([a-zA-Z0-9_]+\.)?"{esc}"|(?<!["\'`\w]){esc}(?!["\'`\w])'
+        sql = re.sub(pattern, f'"{fname}"', sql)
 
     result = db.execute(sql)
     columns = [d[0] for d in result.description] if result.description else []
@@ -636,9 +649,11 @@ def _run_cloud_storage_query(db_type: str, conn_details: dict, sql: str):
         else:
             return False
         db.register(fname, df)
+        registered_cloud_files.append(fname)
         return True
 
     duck = duckdb.connect(":memory:")
+    registered_cloud_files = []
 
     if db_type == "s3":
         try:
@@ -740,6 +755,11 @@ def _run_cloud_storage_query(db_type: str, conn_details: dict, sql: str):
                 print(f"[GCSQuery] Could not load {blob.name}: {_e}")
             if loaded >= 5:
                 break
+
+    import re
+    for fname in sorted(registered_cloud_files, key=len, reverse=True):
+        pattern = rf'(?<!["\'`\w]){re.escape(fname)}(?!["\'`\w])'
+        sql = re.sub(pattern, f'"{fname}"', sql)
 
     result = duck.execute(sql)
     columns = [d[0] for d in result.description] if result.description else []
@@ -1193,20 +1213,20 @@ def upload_file_to_connection(
             detail="Only Local File Storage connections accept file uploads."
         )
 
-    raw_folder = conn.connection_details.get("folder_path", "test_files")
-    # Resolve relative paths against /app/test_files base so they work in Docker
-    if not os.path.isabs(raw_folder):
-        base = os.environ.get("UPLOAD_BASE_DIR", os.path.join(os.getcwd(), "test_files"))
-        folder_path = base if raw_folder in ("test_files", "") else os.path.join(base, raw_folder)
-    else:
-        folder_path = raw_folder
+    raw_folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
+    folder_path = resolve_file_connection_path(raw_folder)
+    try:
+        from app.core.security_guard import validate_safe_filename
+        filename = validate_safe_filename(file.filename or "")
+    except (ValueError, PermissionError) as val_err:
+        raise HTTPException(status_code=400, detail=str(val_err))
+
     try:
         os.makedirs(folder_path, mode=0o777, exist_ok=True)
         try:
             os.chmod(folder_path, 0o777)
         except Exception as exc:
             logger.warning("Connection operation skipped: %s", exc)
-        filename = os.path.basename(file.filename)
         dest = os.path.join(folder_path, filename)
         
         # Avoid redundant downloads/writes by checking if file already exists
@@ -1246,7 +1266,8 @@ def list_connection_files(
             detail="Only Local File Storage and SFTP connections support listing files."
         )
 
-    folder_path = conn.connection_details.get("folder_path", "test_files")
+    raw_folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
+    folder_path = resolve_file_connection_path(raw_folder)
     if not os.path.exists(folder_path):
         return []
     try:
@@ -1274,7 +1295,8 @@ def delete_connection_file(
             detail="Only Local File Storage connections support file deletion."
         )
 
-    folder_path = conn.connection_details.get("folder_path", "test_files")
+    raw_folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
+    folder_path = resolve_file_connection_path(raw_folder)
     filename = os.path.basename(filename) # Sanitize path traversal
     filepath = os.path.join(folder_path, filename)
 

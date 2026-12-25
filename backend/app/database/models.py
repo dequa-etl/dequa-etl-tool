@@ -12,7 +12,11 @@ class RoleEnum(enum.Enum):
     SUPERADMIN = "superadmin"
     TENANT_ADMIN = "tenant_admin"
     DATA_ENGINEER = "data_engineer"
+    ADMIN = "admin"
+    APPROVER = "approver"
+    ANALYST = "analyst"
     VIEWER = "viewer"
+    SYSTEM_ADMIN = "system_admin"
 
 class EnvironmentRoleEnum(enum.Enum):
     NONE = "none"
@@ -886,4 +890,417 @@ class BIValidationResult(TenantAwareBase):
 
     tenant = relationship("Tenant")
     config = relationship("BIReportConfig", back_populates="results")
+
+
+class CdcConnector(TenantAwareBase):
+    """CDC (Change Data Capture) connector configuration for real-time data replication."""
+    __tablename__ = "cdc_connectors"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    source_connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=True, index=True)
+    connector_type = Column(String, nullable=False, default="debezium")  # debezium, kafka_connect, custom
+    status = Column(String, default="created")  # created, running, paused, error, stopped
+    
+    # Debezium configuration
+    database_host = Column(String, nullable=True)
+    database_port = Column(Integer, nullable=True)
+    database_user = Column(String, nullable=True)
+    database_password = Column(EncryptedString, nullable=True)
+    database_name = Column(String, nullable=True)
+    database_server_name = Column(String, nullable=True)  # logical server name for Debezium
+    
+    # Table selection
+    table_include_list = Column(JSON, nullable=True)  # e.g., ["public.users", "public.orders"]
+    table_exclude_list = Column(JSON, nullable=True)
+    column_include_list = Column(JSON, nullable=True)
+    column_exclude_list = Column(JSON, nullable=True)
+    
+    # Kafka configuration
+    kafka_bootstrap_servers = Column(String, nullable=True)
+    kafka_topic_prefix = Column(String, nullable=True)
+    kafka_schema_registry_url = Column(String, nullable=True)
+    
+    # Transformation / filtering
+    transforms = Column(JSON, nullable=True)  # Debezium SMTs
+    snapshot_mode = Column(String, default="initial")  # initial, never, schema_only
+    
+    # Monitoring
+    last_checkpoint = Column(String, nullable=True)  # LSN/offset
+    last_error = Column(Text, nullable=True)
+    events_processed = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    started_at = Column(DateTime, nullable=True)
+    stopped_at = Column(DateTime, nullable=True)
+    
+    tenant = relationship("Tenant")
+    source_connection = relationship("DataConnection", foreign_keys=[source_connection_id])
+    target_connection = relationship("DataConnection", foreign_keys=[target_connection_id])
+
+
+class CdcOffset(TenantAwareBase):
+    """Tracks CDC replication offsets for exactly-once processing."""
+    __tablename__ = "cdc_offsets"
+    id = Column(Integer, primary_key=True, index=True)
+    connector_id = Column(Integer, ForeignKey("cdc_connectors.id", ondelete="CASCADE"), nullable=False, index=True)
+    topic = Column(String, nullable=False, index=True)
+    partition = Column(Integer, nullable=False, default=0)
+    offset = Column(String, nullable=False)  # LSN, binlog position, or Kafka offset
+    committed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    
+    connector = relationship("CdcConnector")
+
+
+class SchemaRegistryEntry(TenantAwareBase):
+    """Schema Registry for Avro/JSON Schema/Protobuf schemas with compatibility checking."""
+    __tablename__ = "schema_registry_entries"
+    id = Column(Integer, primary_key=True, index=True)
+    subject = Column(String, nullable=False, index=True)  # e.g., "cdc.public.users-value"
+    schema_type = Column(String, nullable=False, default="avro")  # avro, json_schema, protobuf
+    schema_definition = Column(Text, nullable=False)  # JSON schema definition
+    schema_hash = Column(String, nullable=False, index=True)  # SHA256 of schema for deduplication
+    version = Column(Integer, nullable=False, default=1)
+    compatibility_level = Column(String, default="BACKWARD")  # NONE, BACKWARD, FORWARD, FULL, BACKWARD_TRANSITIVE, FORWARD_TRANSITIVE, FULL_TRANSITIVE
+    description = Column(Text, nullable=True)
+    references = Column(JSON, nullable=True)  # Schema references
+    is_deleted = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_by = Column(String, nullable=True)
+    
+    tenant = relationship("Tenant")
+
+
+class DataContract(TenantAwareBase):
+    """Versioned Data Contracts with schema registry integration and breaking change detection."""
+    __tablename__ = "data_contracts"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    dataset_name = Column(String, nullable=False, index=True)  # table/topic name
+    version = Column(Integer, nullable=False, default=1)
+    
+    # Contract definition (YAML/JSON)
+    contract_definition = Column(JSON, nullable=False)  # Full contract with schema, SLA, ownership
+    schema_registry_entry_id = Column(Integer, ForeignKey("schema_registry_entries.id", ondelete="SET NULL"), nullable=True)
+    
+    # Ownership & governance
+    owner_email = Column(String, nullable=True)
+    owner_team = Column(String, nullable=True)
+    status = Column(String, default="draft")  # draft, active, deprecated, archived
+    
+    # SLA definitions
+    freshness_sla_hours = Column(Integer, nullable=True)  # max hours before data considered stale
+    quality_rules = Column(JSON, nullable=True)  # null checks, uniqueness, ranges, etc.
+    breaking_change_policy = Column(String, default="BLOCK")  # BLOCK, WARN, ALLOW
+    
+    # Versioning
+    parent_contract_id = Column(Integer, ForeignKey("data_contracts.id", ondelete="SET NULL"), nullable=True)
+    changelog = Column(Text, nullable=True)
+    
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    activated_at = Column(DateTime, nullable=True)
+    deprecated_at = Column(DateTime, nullable=True)
+    created_by = Column(String, nullable=True)
+    
+    tenant = relationship("Tenant")
+    schema_entry = relationship("SchemaRegistryEntry")
+    parent = relationship("DataContract", remote_side=[id], backref="versions")
+
+
+class ReverseEtlSync(TenantAwareBase):
+    """Reverse ETL configuration for syncing warehouse data back to operational systems."""
+    __tablename__ = "reverse_etl_syncs"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    
+    # Source (Warehouse)
+    source_connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    source_query = Column(Text, nullable=False)  # SQL query to extract data from warehouse
+    source_schedule_cron = Column(String, nullable=True)  # e.g., "0 * * * *" for hourly
+    
+    # Destination (Operational System)
+    destination_type = Column(String, nullable=False)  # salesforce, hubspot, braze, segment, api, database, s3
+    destination_connection_id = Column(Integer, ForeignKey("data_connections.id", ondelete="SET NULL"), nullable=True, index=True)
+    destination_config = Column(JSON, nullable=False)  # object mapping, field mapping, API config
+    
+    # Sync configuration
+    sync_mode = Column(String, default="upsert")  # insert, upsert, update, delete
+    primary_key_columns = Column(JSON, nullable=False, default=list)  # fields to match records
+    cursor_field = Column(String, nullable=True)  # incremental sync field (updated_at)
+    cursor_value = Column(String, nullable=True)  # last synced cursor value
+    
+    # Field mapping
+    field_mapping = Column(JSON, nullable=False, default=dict)  # {"source_field": "dest_field"}
+    transformation_sql = Column(Text, nullable=True)  # optional SQL to transform before sync
+    
+    # Scheduling & state
+    enabled = Column(Boolean, default=True, nullable=False)
+    status = Column(String, default="created")  # created, running, paused, error, disabled
+    last_run_at = Column(DateTime, nullable=True)
+    last_run_status = Column(String, nullable=True)  # success, failed, partial
+    last_run_records = Column(Integer, default=0)
+    last_error = Column(Text, nullable=True)
+    next_run_at = Column(DateTime, nullable=True)
+    
+    # Rate limiting & batching
+    batch_size = Column(Integer, default=1000)
+    rate_limit_rps = Column(Integer, nullable=True)  # requests per second
+    
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_by = Column(String, nullable=True)
+    
+    tenant = relationship("Tenant")
+    source_connection = relationship("DataConnection", foreign_keys=[source_connection_id])
+    destination_connection = relationship("DataConnection", foreign_keys=[destination_connection_id])
+
+
+class ReverseEtlSyncLog(TenantAwareBase):
+    """Execution logs for Reverse ETL syncs."""
+    __tablename__ = "reverse_etl_sync_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    sync_id = Column(Integer, ForeignKey("reverse_etl_syncs.id", ondelete="CASCADE"), nullable=False, index=True)
+    status = Column(String, nullable=False)  # success, failed, partial
+    records_processed = Column(Integer, default=0)
+    records_succeeded = Column(Integer, default=0)
+    records_failed = Column(Integer, default=0)
+    error_details = Column(JSON, nullable=True)  # per-record errors
+    started_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    completed_at = Column(DateTime, nullable=True)
+    cursor_value = Column(String, nullable=True)
+    
+    sync = relationship("ReverseEtlSync", backref="logs")
+
+
+class OrchestrationWorkflow(TenantAwareBase):
+    """Declarative, event-driven orchestration workflows (Dagster-style)."""
+    __tablename__ = "orchestration_workflows"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    definition_yaml = Column(Text, nullable=False)  # Full workflow definition as YAML
+    version = Column(Integer, default=1)
+    status = Column(String, default="draft")  # draft, active, paused, archived
+    
+    # Scheduling
+    schedule_cron = Column(String, nullable=True)
+    is_event_driven = Column(Boolean, default=False)
+    event_triggers = Column(JSON, nullable=True)  # [{"type": "cdc_change", "connector_id": 1, "tables": ["users"]}]
+    
+    # Execution config
+    max_concurrent_runs = Column(Integer, default=1)
+    timeout_seconds = Column(Integer, default=3600)
+    retry_policy = Column(JSON, nullable=True)  # {"max_retries": 3, "backoff": "exponential"}
+    
+    # State
+    last_run_at = Column(DateTime, nullable=True)
+    last_run_status = Column(String, nullable=True)
+    next_run_at = Column(DateTime, nullable=True)
+    
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_by = Column(String, nullable=True)
+    
+    tenant = relationship("Tenant")
+
+
+class OrchestrationRun(TenantAwareBase):
+    """Execution instances of orchestration workflows."""
+    __tablename__ = "orchestration_runs"
+    id = Column(Integer, primary_key=True, index=True)
+    workflow_id = Column(Integer, ForeignKey("orchestration_workflows.id", ondelete="CASCADE"), nullable=False, index=True)
+    status = Column(String, default="pending")  # pending, running, success, failed, cancelled
+    triggered_by = Column(String, nullable=True)  # schedule, event, manual, api
+    trigger_payload = Column(JSON, nullable=True)
+    
+    # DAG execution state
+    dag_state = Column(JSON, nullable=True)  # node statuses, outputs, errors
+    current_node = Column(String, nullable=True)
+    
+    started_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    completed_at = Column(DateTime, nullable=True)
+    error_message = Column(Text, nullable=True)
+    
+    workflow = relationship("OrchestrationWorkflow", backref="runs")
+
+
+class UserSession(TenantAwareBase):
+    """Tracks active login sessions per user for the Session Management UI."""
+    __tablename__ = "user_sessions"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_jti = Column(String, nullable=True, index=True)   # JWT jti claim for revocation
+    user_agent = Column(String, nullable=True)               # full User-Agent string
+    device = Column(String, nullable=True)                   # parsed: "Chrome v124 on Windows 11"
+    ip_address = Column(String, nullable=True)               # client IP
+    location = Column(String, nullable=True)                 # best-effort geo (city, country)
+    is_current = Column(Boolean, default=False, nullable=False)
+    is_revoked = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_active_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    user = relationship("User", backref="sessions")
+
+
+class ReconciliationStrategy(TenantAwareBase):
+    """
+    Persistent reconciliation strategies generated by Dequa MCP v2.
+    Supports versioning, schema hash verification, human approval history, and rollback.
+    """
+    __tablename__ = "reconciliation_strategies"
+    id = Column(String(64), primary_key=True, index=True)  # e.g. "strat_a1b2c3d4"
+    source_conn_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_conn_id = Column(Integer, ForeignKey("data_connections.id", ondelete="CASCADE"), nullable=False, index=True)
+    source_table = Column(String, nullable=False, index=True)
+    target_table = Column(String, nullable=False, index=True)
+    created_by = Column(String, nullable=True)  # user_id or username
+    approved_by = Column(String, nullable=True)  # approver user_id or username
+    status = Column(String(32), default="PENDING_APPROVAL", nullable=False, index=True)  # PENDING_APPROVAL, SIMULATED, APPROVED, REJECTED, EXECUTED
+    strategy_json = Column(JSON, nullable=False)  # Full strategy: mappings, direct_matches, keys, format_config
+    confidence_report = Column(JSON, nullable=True)  # AUTO_ACCEPT, REVIEW_REQUIRED, UNMAPPED with explanations
+    schema_hash = Column(String(64), nullable=False, index=True)  # SHA-256 of canonical source & target schemas
+    version = Column(Integer, default=1, nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    source_connection = relationship("DataConnection", foreign_keys=[source_conn_id])
+    target_connection = relationship("DataConnection", foreign_keys=[target_conn_id])
+
+
+class StrategyEvent(TenantAwareBase):
+    """
+    Audit trail event log for reconciliation strategy lifecycle events.
+    Tracks: CREATED, UPDATED, SIMULATED, APPROVED, REJECTED, EXECUTED, FAILED, ROLLED_BACK.
+    """
+    __tablename__ = "strategy_events"
+    id = Column(String(64), primary_key=True, index=True)
+    strategy_id = Column(String(64), ForeignKey("reconciliation_strategies.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(String(64), nullable=True, index=True)
+    event_type = Column(String(32), nullable=False, index=True)  # CREATED, UPDATED, SIMULATED, APPROVED, REJECTED, EXECUTED, FAILED, ROLLED_BACK
+    event_timestamp = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    details_json = Column(JSON, nullable=True)
+
+    strategy = relationship("ReconciliationStrategy", backref="events")
+
+
+class PilotFeedback(TenantAwareBase):
+    """
+    DEQ-502: Captures real-time in-app friction, feature requests, bug reports, and NPS ratings.
+    """
+    __tablename__ = "pilot_feedbacks"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, nullable=True)
+    user_role = Column(String(64), nullable=True)  # data_engineer, qa_tester, sre, analyst, executive
+    hub = Column(String(64), nullable=False, index=True)
+    page = Column(String(64), nullable=False, index=True)
+    rating = Column(Integer, nullable=False)  # 1 to 5
+    nps_score = Column(Integer, nullable=True)  # 0 to 10
+    feedback_type = Column(String(64), nullable=False, index=True)  # confusing_ui, slow_workflow, missing_feature, bug, ai_quality, performance, suggestion
+    comment = Column(Text, nullable=False)
+    environment = Column(String(32), default="production", nullable=False)
+    browser_info = Column(JSON, nullable=True)
+    status = Column(String(32), default="new", nullable=False, index=True)  # new, reviewed, actioned, archived
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class PilotCustomer(TenantAwareBase):
+    """
+    DEQ-505: Tracks design partners and pilot customers in the First Customer Program.
+    Monitors 5 core activation milestones, NPS, risk levels, and onboarding timelines.
+    """
+    __tablename__ = "pilot_customers"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(128), nullable=False)
+    industry = Column(String(64), nullable=False)  # FinTech, Healthcare Analytics, E-commerce, Mid-size SaaS, Data Consulting
+    cloud_platform = Column(String(64), nullable=False)  # Snowflake, Databricks, BigQuery, PostgreSQL
+    team_size = Column(Integer, default=10, nullable=False)
+    primary_contact_email = Column(String(128), nullable=False)
+    status = Column(String(32), default="ONBOARDING", nullable=False, index=True)  # INVITED, ONBOARDING, ACTIVE, AT_RISK, CONVERTED
+    activation_pct = Column(Integer, default=20, nullable=False)
+    milestone_connection = Column(Boolean, default=False, nullable=False)
+    milestone_pipeline = Column(Boolean, default=False, nullable=False)
+    milestone_contract = Column(Boolean, default=False, nullable=False)
+    milestone_incident = Column(Boolean, default=False, nullable=False)
+    milestone_trust_report = Column(Boolean, default=False, nullable=False)
+    nps_score = Column(Integer, nullable=True)  # 0 to 10
+    risk_level = Column(String(16), default="LOW", nullable=False)  # LOW, MEDIUM, HIGH
+    pilot_start_date = Column(DateTime, default=datetime.utcnow, nullable=False)
+    pilot_end_date = Column(DateTime, nullable=True)
+    last_active_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    tenant = relationship("Tenant")
+
+
+class CustomerHealthTelemetry(TenantAwareBase):
+    """
+    DEQ-506: Real-time Customer Health Score & Account Telemetry for Design Partners.
+    Implements 7-factor health score (0-100), churn risk detection, and expansion potential.
+    """
+    __tablename__ = "customer_health_telemetry"
+    id = Column(Integer, primary_key=True, index=True)
+    pilot_customer_id = Column(Integer, ForeignKey("pilot_customers.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    health_score = Column(Float, default=100.0, nullable=False)
+    health_status = Column(String(16), default="HEALTHY", nullable=False)  # HEALTHY, ATTENTION, AT_RISK
+
+    # 7-factor component scores
+    login_score = Column(Float, default=20.0, nullable=False)          # max 20 (20%)
+    pipeline_score = Column(Float, default=20.0, nullable=False)       # max 20 (20%)
+    validation_score = Column(Float, default=20.0, nullable=False)     # max 20 (20%)
+    ai_score = Column(Float, default=10.0, nullable=False)             # max 10 (10%)
+    incident_score = Column(Float, default=10.0, nullable=False)       # max 10 (10%)
+    contract_score = Column(Float, default=10.0, nullable=False)       # max 10 (10%)
+    engagement_score = Column(Float, default=10.0, nullable=False)     # max 10 (10%)
+
+    # Risk & Expansion
+    churn_risk_level = Column(String(16), default="LOW", nullable=False)  # LOW, MEDIUM, HIGH
+    churn_risk_factors = Column(JSON, default=list, nullable=False)       # List of detected risk flags
+    conversion_probability_pct = Column(Integer, default=85, nullable=False)
+    expansion_potential = Column(String(16), default="HIGH", nullable=False)  # LOW, MEDIUM, HIGH, VERY_HIGH
+    estimated_expansion_arr = Column(Integer, default=36000, nullable=False)
+    recommended_intervention = Column(Text, nullable=False)
+
+    # Telemetry metrics (7d & 30d counters)
+    active_users_7d = Column(Integer, default=5, nullable=False)
+    pipelines_active = Column(Integer, default=8, nullable=False)
+    validations_7d = Column(Integer, default=45, nullable=False)
+    ai_interactions_7d = Column(Integer, default=18, nullable=False)
+    incidents_resolved_7d = Column(Integer, default=2, nullable=False)
+    contracts_active = Column(Integer, default=2, nullable=False)
+    days_since_last_login = Column(Integer, default=0, nullable=False)
+    usage_trend_pct = Column(Float, default=12.5, nullable=False)  # week-over-week %
+
+    last_calculated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    pilot_customer = relationship("PilotCustomer", backref="health_telemetry")
+
+
+class CustomerInterventionLog(TenantAwareBase):
+    """
+    DEQ-506: Audit log for proactive Customer Success interventions and outreaches.
+    """
+    __tablename__ = "customer_intervention_logs"
+    id = Column(Integer, primary_key=True, index=True)
+    pilot_customer_id = Column(Integer, ForeignKey("pilot_customers.id", ondelete="CASCADE"), nullable=False, index=True)
+    intervention_type = Column(String(64), nullable=False)  # CTO_OUTREACH, ARCHITECTURE_PAIRING, CONTRACT_WORKSHOP, TRUST_REVIEW
+    severity = Column(String(16), default="P2", nullable=False)  # P1, P2, P3
+    status = Column(String(32), default="DISPATCHED", nullable=False)  # DISPATCHED, SCHEDULED, COMPLETED, CANCELLED
+    notes = Column(Text, nullable=True)
+    assigned_owner = Column(String(128), default="CTO Office", nullable=False)
+    logged_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    pilot_customer = relationship("PilotCustomer", backref="interventions")
+
+
 

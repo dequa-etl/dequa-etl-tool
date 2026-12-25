@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check, ArrowUpDown, Shield } from 'lucide-react';
+import { GitBranch, Search, CheckCircle, XCircle, Clock, Database, ArrowRight, X, Layers, ZoomIn, ZoomOut, Maximize2, Download, AlertTriangle, LayoutGrid, List, Play, Loader2, ChevronLeft, ChevronRight, ChevronDown, Check, ArrowUpDown, Shield, Activity} from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface Connection {
   id: number;
@@ -200,7 +201,7 @@ function ConnectionDetailModal({ conn, onClose, lineageData }: { conn: Connectio
               <Database size={16} style={{ color }} />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">{conn.name}</h3>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{conn.name}</h3>
               <p className="text-xs text-slate-500 mt-0.5">Connection Details &amp; Diagnostics</p>
             </div>
           </div>
@@ -388,7 +389,7 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
         {/* Modal Header */}
         <div className="flex items-center justify-between p-5 border-b border-slate-200">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800">{pipeline.name}</h3>
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{pipeline.name}</h3>
             <p className="text-xs text-slate-500 mt-0.5">Column-Level Provenance Map</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
@@ -399,7 +400,7 @@ function ColumnMappingPanel({ node, onClose, onTraceColumn, onRunPipeline, runni
 
         <div className="p-5 space-y-5">
           {/* Source → Target */}
-          <div className="grid grid-cols-3 gap-3 text-center">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-center">
             <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-col justify-center">
               <span className="text-[10px] text-indigo-500 uppercase font-semibold block mb-1 shrink-0">Source Table</span>
               <span className="text-xs font-bold text-indigo-700 font-mono block break-all">{pipeline.source_table}</span>
@@ -857,9 +858,57 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
 
   const statusFilterLabels: Record<string, string> = { all: 'All', passed: 'Passed', failed: 'Failed', no_runs: 'No Runs' };
 
+  // Lineage KPI calculations
+  const totalPipelines = lineageData.length;
+  const passedPipelines = lineageData.filter(n => n.lastJob?.status === 'passed').length;
+  const failingPipelines = lineageData.filter(n => n.lastJob?.status === 'failed').length;
+  const runsWithStatus = lineageData.filter(n => n.lastJob).length;
+  const healthRate = runsWithStatus > 0 ? Math.round((passedPipelines / runsWithStatus) * 100) : 100;
+  const uniqueDbs = new Set([
+    ...lineageData.map(n => n.sourceConnection?.name).filter(Boolean),
+    ...lineageData.map(n => n.targetConnection?.name).filter(Boolean)
+  ]).size || 2;
+  const cascadedCount = lineageData.filter(n => n.pipeline.parent_pipeline_id).length;
+
   return (
     <div className="space-y-5 overflow-y-auto flex-1 min-h-0 pr-1">
       <style>{`@keyframes dashflow { to { stroke-dashoffset: -20; } }`}</style>
+
+      {/* ── 4 Flagship KPI Stat Cards ── */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Pipelines Traced"
+          value={totalPipelines}
+          subtext={`${passedPipelines} passing · ${failingPipelines} alerts`}
+          trend={{ value: `${passedPipelines} Passing`, direction: 'up', isPositive: true }}
+          icon={<GitBranch className="w-5 h-5" />}
+          variant="info"
+        />
+        <StandardMetricsCard
+          label="Connected Sources"
+          value={uniqueDbs}
+          subtext="Heterogeneous warehouse graph"
+          trend={{ value: 'Multi-Source', direction: 'neutral', isPositive: true }}
+          icon={<Database className="w-5 h-5" />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Lineage Health SLA"
+          value={`${healthRate}%`}
+          subtext={`${passedPipelines} / ${runsWithStatus || totalPipelines} active runs`}
+          trend={{ value: 'Passing', direction: 'up', isPositive: true }}
+          icon={<Activity className="w-5 h-5" />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="DAG Dependencies"
+          value={`${cascadedCount} Cascades`}
+          subtext="Multi-hop upstream / downstream"
+          trend={{ value: 'Lineage Graph', direction: 'neutral', isPositive: true }}
+          icon={<Layers className="w-5 h-5" />}
+          variant="governance"
+        />
+      </StandardKPIGrid>
 
       {/* Control Toolbar — Lineage Banner */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
@@ -904,7 +953,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                 title="Select a column to trace its lineage"
                 value={tracedColumn || ''}
                 onChange={e => setTracedColumn(e.target.value || null)}
-                className="bg-transparent text-xs text-slate-600 dark:text-slate-350 focus:outline-none cursor-pointer font-mono border-none outline-none pr-1"
+                className="bg-transparent text-xs text-slate-600 dark:text-slate-300 focus:outline-none cursor-pointer font-mono border-none outline-none pr-1"
               >
                 <option value="" className="dark:bg-slate-950">Trace Column</option>
                 {allColumns.map(col => (
@@ -1001,7 +1050,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                 onClick={() => setViewMode('table')}
                 title="Table view"
                 className={`p-1.5 rounded-md transition-all ${
-                  viewMode === 'table' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:text-slate-550 dark:hover:text-slate-300'
+                  viewMode === 'table' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-300'
                 }`}
               >
                 <List size={13} />
@@ -1053,7 +1102,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
             </svg>
 
             {/* Three columns of node skeletons */}
-            <div className="grid grid-cols-3 gap-4 relative z-10">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 relative z-10">
               {/* Source nodes */}
               <div className="space-y-4">
                 <p className="skeleton h-2.5 w-16 mb-3" />
@@ -1256,7 +1305,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                           </div>
                           <span className="text-[10px] text-indigo-500 uppercase font-semibold tracking-wider">Source</span>
                         </div>
-                        <div className="font-semibold text-slate-800 text-xs truncate mb-1">{node.sourceConnection?.name ?? 'Unknown'}</div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-100 text-xs truncate mb-1">{node.sourceConnection?.name ?? 'Unknown'}</div>
                         <div className="font-mono text-[10px] text-indigo-600 truncate mb-2">{node.pipeline.source_table}</div>
                         {node.sourceConnection && <DbTypeBadge dbType={node.sourceConnection.db_type} />}
                         
@@ -1267,7 +1316,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                               <div
                                 key={col}
                                 id={`src-col-${node.pipeline.id}-${col}`}
-                                className="flex items-center justify-between px-2.5 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-md text-[10px] font-mono text-slate-600 dark:text-slate-350"
+                                className="flex items-center justify-between px-2.5 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-md text-[10px] font-mono text-slate-600 dark:text-slate-300"
                               >
                                 <span className="truncate">{col}</span>
                                 <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 shrink-0 ml-1" />
@@ -1327,7 +1376,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                         {(() => {
                           const dsCount = getDownstreamCount(node);
                           return dsCount > 0 ? (
-                            <div className="mt-1.5 flex items-center justify-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-150/40 px-1.5 py-0.5 rounded-md w-fit mx-auto select-none">
+                            <div className="mt-1.5 flex items-center justify-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-200/40 px-1.5 py-0.5 rounded-md w-fit mx-auto select-none">
                               <Shield size={8} className="shrink-0 text-blue-600 dark:text-blue-400" />
                               <span>Protected: {dsCount}</span>
                             </div>
@@ -1341,10 +1390,10 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                               <div
                                 key={idx}
                                 id={`pipe-col-${node.pipeline.id}-${idx}`}
-                                className="flex items-center justify-between gap-1.5 px-2 py-0.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-850 rounded text-[9px] font-mono text-slate-500 hover:text-slate-700"
+                                className="flex items-center justify-between gap-1.5 px-2 py-0.5 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded text-[9px] font-mono text-slate-500 hover:text-slate-700"
                               >
                                 <span className="truncate max-w-[32px]">{m.source}</span>
-                                <ArrowRight size={8} className="text-slate-350 shrink-0" />
+                                <ArrowRight size={8} className="text-slate-400 shrink-0" />
                                 <span className="truncate max-w-[32px] text-right">{m.target}</span>
                               </div>
                             ))}
@@ -1371,7 +1420,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                           </div>
                           <span className="text-[10px] text-green-600 uppercase font-semibold tracking-wider">Target</span>
                         </div>
-                        <div className="font-semibold text-slate-800 text-xs truncate mb-1">{node.targetConnection?.name ?? 'Unknown'}</div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-100 text-xs truncate mb-1">{node.targetConnection?.name ?? 'Unknown'}</div>
                         <div className="font-mono text-[10px] text-green-600 truncate mb-2">{node.pipeline.target_table}</div>
                         {node.targetConnection && <DbTypeBadge dbType={node.targetConnection.db_type} />}
                         
@@ -1382,7 +1431,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                               <div
                                 key={col}
                                 id={`tgt-col-${node.pipeline.id}-${col}`}
-                                className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-md text-[10px] font-mono text-slate-600 dark:text-slate-350"
+                                className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-md text-[10px] font-mono text-slate-600 dark:text-slate-300"
                               >
                                 <span className="h-1.5 w-1.5 rounded-full bg-green-400 shrink-0" />
                                 <span className="truncate">{col}</span>
@@ -1407,7 +1456,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                         <button
                           type="button"
                           onClick={() => handleSort('pipelineName')}
-                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-400 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                         >
                           <span>Pipeline</span>
                           <ArrowUpDown size={11} className={sortField === 'pipelineName' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
@@ -1417,7 +1466,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                         <button
                           type="button"
                           onClick={() => handleSort('sourceDb')}
-                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-400 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                         >
                           <span>Source DB</span>
                           <ArrowUpDown size={11} className={sortField === 'sourceDb' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
@@ -1427,7 +1476,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                         <button
                           type="button"
                           onClick={() => handleSort('sourceTable')}
-                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-400 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                         >
                           <span>Source Table</span>
                           <ArrowUpDown size={11} className={sortField === 'sourceTable' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
@@ -1437,7 +1486,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                         <button
                           type="button"
                           onClick={() => handleSort('targetDb')}
-                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-400 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                         >
                           <span>Target DB</span>
                           <ArrowUpDown size={11} className={sortField === 'targetDb' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
@@ -1447,7 +1496,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                         <button
                           type="button"
                           onClick={() => handleSort('targetTable')}
-                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-400 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                         >
                           <span>Target Table</span>
                           <ArrowUpDown size={11} className={sortField === 'targetTable' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
@@ -1457,7 +1506,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                         <button
                           type="button"
                           onClick={() => handleSort('status')}
-                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-400 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                         >
                           <span>Status</span>
                           <ArrowUpDown size={11} className={sortField === 'status' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
@@ -1467,7 +1516,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                         <button
                           type="button"
                           onClick={() => handleSort('lastRun')}
-                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-350 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                          className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-400 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
                         >
                           <span>Last Run</span>
                           <ArrowUpDown size={11} className={sortField === 'lastRun' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
@@ -1491,7 +1540,7 @@ export const DataLineage: React.FC<DataLineageProps> = ({ environment }) => {
                               {(() => {
                                 const dsCount = getDownstreamCount(node);
                                 return dsCount > 0 ? (
-                                  <span className="inline-flex items-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-150/40 px-1.5 py-0.5 rounded-md select-none">
+                                  <span className="inline-flex items-center gap-1 text-[8px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/20 dark:text-blue-400 border border-blue-200/40 px-1.5 py-0.5 rounded-md select-none">
                                     <Shield size={8} className="shrink-0 text-blue-600 dark:text-blue-400" />
                                     <span>{dsCount}</span>
                                   </span>

@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Send, Terminal, Loader2, Download, Copy, Check, AlertTriangle,
-  Database, Network, Sliders, Sparkles, Cpu, Code, Plus, Trash2, Layers,
-  BookOpen, ChevronDown, X, Bot, Zap, PanelLeftOpen, FolderPlus,
+  Send, Loader2, Download, Copy, Check, AlertTriangle,
+  Database, Sliders, Sparkles, Cpu, Code, Plus, Trash2,
+  BookOpen, ChevronDown, X, Bot, Zap, FolderPlus,
   Maximize2, Minimize2, RefreshCw, Edit3, Star, Clock, ArrowDown,
   ChevronUp, Pencil, MessageCircle, Play, Share2,
 } from 'lucide-react';
@@ -39,7 +39,7 @@ const PROVIDER_COST_RATES: Record<string, { input: number; output: number }> = {
 
 const DEFAULT_GREETING_MESSAGE = {
   sender: 'agent' as const,
-  text: "Hello! I am your AI ETL Testing Specialist. Type @ to select your source and target connections, choose tables, and ask me to generate a custom validation script or ask specific reconciliation questions.",
+  text: "Hello! I am your AI Prompt Lab & Script Testbed. Type @ to mention connected databases and tables, test custom system prompts, and generate deployable validation test scripts.",
 };
 
 // When the backend reports it could not use the selected provider and served
@@ -201,7 +201,7 @@ function parseTimingToCron(text: string): { cron: string; label: string; error?:
   // Check if it's already a 5-part cron
   const parts = t.split(/\s+/);
   if (parts.length === 5) {
-    const valid = parts.every(part => /^[0-9\/*\-,\?LWC#]+$/.test(part));
+    const valid = parts.every(part => /^[0-9/*\-,?LWC#]+$/.test(part));
     if (valid) {
       return { cron: text.trim(), label: `cron expression (${text.trim()})` };
     }
@@ -402,6 +402,7 @@ interface AIChatPlaygroundProps {
   forceFullPage?: number;
   isPublicSharedView?: boolean;
   sharedSessionId?: number;
+  isActive?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -561,39 +562,6 @@ const PythonCodeEditor: React.FC<PythonCodeEditorProps> = ({ initialCode, onCode
         )}
       </div>
     </div>
-  );
-};
-
-// ---------------------------------------------------------------------------
-// Shared label + form field helpers
-// ---------------------------------------------------------------------------
-
-const FieldLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
-    {children}
-  </label>
-);
-
-const HelpTip: React.FC<{ tip: string }> = ({ tip }) => {
-  const [visible, setVisible] = React.useState(false);
-  return (
-    <span className="relative inline-flex items-center ml-1 align-middle">
-      <button
-        type="button"
-        onMouseEnter={() => setVisible(true)}
-        onMouseLeave={() => setVisible(false)}
-        onFocus={() => setVisible(true)}
-        onBlur={() => setVisible(false)}
-        className="h-3.5 w-3.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center text-[9px] font-bold hover:bg-blue-100 hover:text-blue-600 transition-colors focus:outline-none"
-        aria-label="Help"
-      >?</button>
-      {visible && (
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 w-56 px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-950 text-white text-[11px] leading-relaxed shadow-2xl border border-slate-700/50 pointer-events-none">
-          {tip}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900 dark:border-t-slate-950" />
-        </div>
-      )}
-    </span>
   );
 };
 
@@ -777,7 +745,7 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
 
   const [dryRunning, setDryRunning] = React.useState(false);
   const [dryRunLogs, setDryRunLogs] = React.useState<string[] | null>(null);
-  const [dryRunError, setDryRunError] = React.useState<string | null>(null);
+  const [, setDryRunError] = React.useState<string | null>(null);
 
   const handleDryRun = async () => {
     setDryRunning(true);
@@ -964,7 +932,7 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
             <Edit3 size={9} /> Edit Configuration
           </p>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[10px] font-semibold text-blue-600 mb-1">Source Table</label>
               <input value={editSrcTable} onChange={e => setEditSrcTable(e.target.value)}
@@ -1195,7 +1163,7 @@ const PipelinePreviewCard: React.FC<PipelinePreviewCardProps> = ({
 // Main Component
 // ---------------------------------------------------------------------------
 
-export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser, forceFullPage, isPublicSharedView = false, sharedSessionId }) => {
+export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser, forceFullPage, isPublicSharedView = false, sharedSessionId, isActive = true }) => {
   // --- Connection & table state ---
   const [connections, setConnections] = useState<any[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState('');
@@ -1214,14 +1182,13 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
   const [keyColumns, setKeyColumns] = useState('');
   const [compareColumns, setCompareColumns] = useState('');
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
-  const [showAdvancedText, setShowAdvancedText] = useState(false);
 
   // --- Chat state ---
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingElapsed, setLoadingElapsed] = useState(0);
   const [streamingLogs, setStreamingLogs] = useState<string[]>([]);
-  const [rightPanelOpen, setRightPanelOpen] = useState(false);
+  const [, setRightPanelOpen] = useState(false);
   const [pendingScheduleInterval, setPendingScheduleInterval] = useState<string | null>(null);
 
   // --- Provider / sessions ---
@@ -1229,9 +1196,9 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
   const [configuredProviders, setConfiguredProviders] = useState(() => getConfiguredProviders());
   const [activeAgent, setActiveAgent] = useState<string>('pyspark_generator');
   const [customAgents, setCustomAgents] = useState<any[]>([]);
-  const [liveContextEnabled, setLiveContextEnabled] = useState<boolean>(true);
+  const [liveContextEnabled] = useState<boolean>(true);
   const [ragContext, setRagContext] = useState<any | null>(null);
-  const [ragContextLoading, setRagContextLoading] = useState(false);
+  const [, setRagContextLoading] = useState(false);
   const [selectedCustomAgentId, setSelectedCustomAgentId] = useState<number | null>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -1255,9 +1222,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     defaultValue: ''
   });
   const [saveSessionName, setSaveSessionName] = useState('');
-  const [leftPanelOpenDesktop, setLeftPanelOpenDesktop] = useState(true);
-  const [leftPanelExpanded, setLeftPanelExpanded] = useState(false);
-  const [chatFocused, setChatFocused] = useState(false);
 
   // --- Messages (persisted) ---
   const [messages, setMessages] = useState<Message[]>(() => {
@@ -1299,17 +1263,13 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
   const [targetTables, setTargetTables] = useState<string[]>([]);
   const [sourceColumns, setSourceColumns] = useState<string[]>([]);
   const [targetColumns, setTargetColumns] = useState<string[]>([]);
-  const [loadingSchemas, setLoadingSchemas] = useState(false);
+  const [, setLoadingSchemas] = useState(false);
   const [manualTableInput, setManualTableInput] = useState(false);
-  const [useCustomQuery, setUseCustomQuery] = useState(false);
-  const [automaticPipelineMode, setAutomaticPipelineMode] = useState(true);
-  const [sourceQuery, setSourceQuery] = useState('');
-  const [targetQuery, setTargetQuery] = useState('');
-  const [connTestState, setConnTestState] = useState<Record<string, 'idle' | 'testing' | 'ok' | 'error'>>({});
-  const [connTestMsg, setConnTestMsg] = useState<Record<string, string>>({});
+  const [useCustomQuery] = useState(false);
+  const [sourceQuery] = useState('');
+  const [targetQuery] = useState('');
 
   // --- Mobile responsiveness ---
-  const [leftPanelOpen, setLeftPanelOpen] = useState(false);
 
   // --- Autocomplete state ---
   type SuggestionItem = {
@@ -1389,7 +1349,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
   const renderHighlightedInput = (inputText: string) => {
     if (!inputText) return null;
 
-    const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'));
+    const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&'));
     const mentionRegex = escapedNames.length > 0 ? new RegExp(`@((?:${escapedNames.join('|')})(?:\\.[a-zA-Z0-9_-]+)*)`, 'gi') : null;
 
     if (!mentionRegex) return <span>{inputText}</span>;
@@ -1423,7 +1383,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
   const MarkdownText: React.FC<{ text: string }> = ({ text }) => {
 
     const renderInlineStyles = (inputText: string): React.ReactNode[] => {
-      const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'));
+      const escapedNames = uniqueMentionItems.map(item => item.name.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&'));
       const mentionRegex = escapedNames.length > 0 ? new RegExp(`@((?:${escapedNames.join('|')})(?:\\.[a-zA-Z0-9_-]+)*)`, 'g') : null;
 
       const parts = inputText.split(/\*\*([^*]+)\*\*/g);
@@ -1455,7 +1415,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
                 const colorCls = kind === 'connection'
                   ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-900/50'
                   : kind === 'table'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-250 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50'
                   : kind === 'schema'
                   ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-900/50'
                   : 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-400 dark:border-indigo-900/50';
@@ -1757,22 +1717,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     return results.slice(0, 12);
   };
 
-  // Get the current word being typed at cursor position
-  const getWordAtCursor = (text: string, cursorPos: number): { word: string; start: number; end: number } => {
-    let start = cursorPos;
-    let end = cursorPos;
-    while (start > 0 && !/\s/.test(text[start - 1])) start--;
-    while (end < text.length && !/\s/.test(text[end])) end++;
-    let word = text.slice(start, end);
-    // Strip leading @ trigger character
-    const rawStart = start;
-    if (word.startsWith('@')) {
-      word = word.slice(1);
-      start += 1;
-    }
-    return { word, start: rawStart, end };
-  };
-
   // Helper to run autocomplete checks for any input field
   const runAutocompleteCheck = (val: string, cursorPos: number, setValue: (v: string) => void) => {
     setValue(val);
@@ -1854,7 +1798,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
         const connFilter = mentionSegment.slice(1);
 
         // Use regular connection/schema/table/column search scoped to connFilter
-        const suggestions = connFilter.length === 0 ? buildSuggestions(' ') : buildSuggestions(connFilter);
 
         // If empty query, build a list of all connections first
         if (connFilter.length === 0) {
@@ -2082,9 +2025,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
   };
 
   // --- Auto-document state ---
-  const [autoDocLoading, setAutoDocLoading] = useState(false);
-  const [autoDocResults, setAutoDocResults] = useState<{ column: string; description: string }[] | null>(null);
-  const [autoDocTable, setAutoDocTable] = useState<string>('');
 
   // --- Session cost (computed) ---
   const sessionTotalCost = React.useMemo(() => {
@@ -2113,17 +2053,13 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
   const [editingMessageIdx, setEditingMessageIdx] = useState<number | null>(null);
   const [editingText, setEditingText] = useState('');
 
-  // --- Undo send state ---
-  const [undoMsg, setUndoMsg] = useState<string | null>(null);
-  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // --- Collapsed messages (Set of indices whose long text is collapsed) ---
   const [collapsedMessages, setCollapsedMessages] = useState<Set<number>>(new Set());
 
-  // --- Full-page mode (defaults to on; explicit exit is remembered) ---
-  const [fullPageMode, setFullPageMode] = useState(() => localStorage.getItem('dequa_full_page') !== 'false');
-  const [fullPageLeftOpen, setFullPageLeftOpen] = useState(() => localStorage.getItem('dequa_fp_left') !== 'false');
-  const [fullPageRightOpen, setFullPageRightOpen] = useState(() => localStorage.getItem('dequa_fp_right') !== 'false');
+  // --- Full-page mode (defaults to off/embedded; explicit toggle is remembered) ---
+  const [fullPageMode, setFullPageMode] = useState(() => localStorage.getItem('dequa_full_page') === 'true');
+  const [fullPageLeftOpen] = useState(() => localStorage.getItem('dequa_fp_left') !== 'false');
+  const [fullPageRightOpen] = useState(() => localStorage.getItem('dequa_fp_right') !== 'false');
 
   useEffect(() => {
     if (forceFullPage) setFullPageMode(true);
@@ -2131,19 +2067,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
 
   const isViewer = currentUser?.role === 'viewer';
   const isAdmin = currentUser?.role === 'superadmin' || currentUser?.role === 'tenant_admin';
-
-  const getLogStyles = (log: string) => {
-    if (log.startsWith('❌') || log.startsWith('⚠️')) {
-      return 'text-red-700 dark:text-red-400 bg-red-50/50 dark:bg-red-950/20 border border-red-100/50 dark:border-red-900/30 font-medium';
-    }
-    if (log.startsWith('✅') || log.startsWith('👉')) {
-      return 'text-emerald-700 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100/50 dark:border-emerald-900/30 font-medium';
-    }
-    if (log.startsWith('⚡') || log.startsWith('🤖')) {
-      return 'text-blue-700 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-100/50 dark:border-blue-900/30 font-semibold';
-    }
-    return 'text-slate-600 dark:text-slate-400 px-2.5 py-1';
-  };
 
   // ---------------------------------------------------------------------------
   // Persistence effects
@@ -2158,7 +2081,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     if (isPublicSharedView) {
       if (sharedSessionId) {
         setLoading(true);
-        apiService.getPublicChatSession(sharedSessionId)
+        platformService.getPublicChatSession(sharedSessionId)
           .then((res: any) => {
             if (res.messages && Array.isArray(res.messages)) {
               setMessages(res.messages);
@@ -2331,8 +2254,8 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
   };
 
   // Per-side loading spinners (independent of each other)
-  const [loadingSourceTables, setLoadingSourceTables] = useState(false);
-  const [loadingTargetTables, setLoadingTargetTables] = useState(false);
+  const [, setLoadingSourceTables] = useState(false);
+  const [, setLoadingTargetTables] = useState(false);
 
   // Load SOURCE side independently — never touches target table state
   const loadSourceSide = async (resetTable = true) => {
@@ -2497,62 +2420,11 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     }
   };
 
-  // Schema-dropdown change helpers — also try without schema if the specific one is empty
-  const loadSourceTablesForSchema = async (schema: string) => {
-    if (!selectedSourceId) return;
-    setLoadingSourceTables(true);
-    try {
-      const skip = isConnectionSqlite(selectedSourceId) || isConnectionFile(selectedSourceId);
-      const cacheKey = scKey('tables', selectedSourceId, skip ? undefined : schema);
-      const cached = scGet<string[]>(cacheKey);
-      let tabs: string[] = [];
-      if (cached) {
-        tabs = cached;
-      } else {
-        let raw = await apiService.getConnectionTables(parseInt(selectedSourceId), skip ? undefined : schema);
-        tabs = Array.isArray(raw) ? raw : [];
-        if (tabs.length === 0 && !skip && schema) {
-          raw = await apiService.getConnectionTables(parseInt(selectedSourceId), undefined);
-          tabs = Array.isArray(raw) ? raw : [];
-        }
-        if (tabs.length > 0) scSet(cacheKey, tabs);
-      }
-      setSourceTables(tabs);
-      if (tabs.length > 0) setSourceTable(tabs[0]);
-    } catch (e) { console.error(e); }
-    finally { setLoadingSourceTables(false); }
-  };
-
-  const loadTargetTablesForSchema = async (schema: string) => {
-    if (!selectedTargetId) return;
-    setLoadingTargetTables(true);
-    try {
-      const skip = isConnectionSqlite(selectedTargetId) || isConnectionFile(selectedTargetId);
-      const cacheKey = scKey('tables', selectedTargetId, skip ? undefined : schema);
-      const cached = scGet<string[]>(cacheKey);
-      let tabs: string[] = [];
-      if (cached) {
-        tabs = cached;
-      } else {
-        let raw = await apiService.getConnectionTables(parseInt(selectedTargetId), skip ? undefined : schema);
-        tabs = Array.isArray(raw) ? raw : [];
-        if (tabs.length === 0 && !skip && schema) {
-          raw = await apiService.getConnectionTables(parseInt(selectedTargetId), undefined);
-          tabs = Array.isArray(raw) ? raw : [];
-        }
-        if (tabs.length > 0) scSet(cacheKey, tabs);
-      }
-      setTargetTables(tabs);
-      if (tabs.length > 0) setTargetTable(tabs[0]);
-    } catch (e) { console.error(e); }
-    finally { setLoadingTargetTables(false); }
-  };
-
   // Kept for column loading which still needs both sides
   const getAutoMapFields = (colsSrc: string[], colsTgt: string[]) => {
     if (colsSrc.length === 0 || colsTgt.length === 0) return null;
     const joinKeyTerms = ['id', 'key', 'code', 'email', 'uuid', '_id'];
-    let selectedKeys: string[] = [];
+    const selectedKeys: string[] = [];
     for (const key of joinKeyTerms) {
       const srcKey = colsSrc.find(c => c.toLowerCase() === key);
       const tgtKey = colsTgt.find(c => c.toLowerCase() === key);
@@ -2563,7 +2435,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
       const firstTgt = colsTgt.find(c => c.toLowerCase() === firstSrc.toLowerCase());
       if (firstTgt) selectedKeys.push(firstSrc);
     }
-    let compares: string[] = [];
+    const compares: string[] = [];
     colsSrc.forEach(srcCol => {
       if (selectedKeys.includes(srcCol)) return;
       const exactMatch = colsTgt.find(c => c.toLowerCase() === srcCol.toLowerCase());
@@ -2745,43 +2617,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
       return isDifferent ? newMappings : prev;
     });
   }, [keyColumns, compareColumns]);
-
-  const syncInputsFromMappings = (updatedMappings: ColumnMapping[]) => {
-    const keys = updatedMappings.filter((m) => m.isKey).map((m) => m.source);
-    const compares = updatedMappings
-      .filter((m) => !m.isKey)
-      .map((m) => (m.source === m.target || !m.target ? m.source : `${m.source} -> ${m.target}`));
-    setKeyColumns(keys.join(', '));
-    setCompareColumns(compares.join(', '));
-  };
-
-  const handleMappingChange = (index: number, updated: Partial<ColumnMapping>) => {
-    const updatedMappings = mappings.map((m, i) => (i === index ? { ...m, ...updated } : m));
-    syncInputsFromMappings(updatedMappings);
-  };
-
-  const handleDeleteMapping = (index: number) => {
-    syncInputsFromMappings(mappings.filter((_, i) => i !== index));
-  };
-
-  const handleAddMapping = () => {
-    const unusedSource = sourceColumns.find((c) => !mappings.some((m) => m.source === c)) || sourceColumns[0] || 'id';
-    const matchingTarget =
-      targetColumns.find((c) => c.toLowerCase() === unusedSource.toLowerCase()) || targetColumns[0] || 'id';
-    syncInputsFromMappings([...mappings, { source: unusedSource, target: matchingTarget, isKey: false }]);
-  };
-
-  const toggleKeyColumn = (col: string) => {
-    const current = keyColumns.split(',').map((s) => s.trim()).filter(Boolean);
-    const updated = current.includes(col) ? current.filter((c) => c !== col) : [...current, col];
-    setKeyColumns(updated.join(', '));
-  };
-
-  const toggleCompareColumn = (col: string) => {
-    const current = compareColumns.split(',').map((s) => s.trim()).filter(Boolean);
-    const updated = current.includes(col) ? current.filter((c) => c !== col) : [...current, col];
-    setCompareColumns(updated.join(', '));
-  };
 
   // ---------------------------------------------------------------------------
   // Pipeline Preview Builder
@@ -2995,26 +2830,6 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
       await apiService.runPipeline(pipelineId, currentUser?.tenant_id || 1);
     } catch (err: any) {
       setValidationError(`Failed to trigger run: ${(err as any).message || err}`);
-    }
-  };
-
-  const handleAutoDocument = async (connId: string, tableName: string, columns: string[]) => {
-    if (!connId || !tableName || columns.length === 0) return;
-    setAutoDocLoading(true);
-    setAutoDocTable(tableName);
-    setAutoDocResults(null);
-    try {
-      const result = await (apiService as any).autoDocument({
-        connection_id: parseInt(connId),
-        table_name: tableName,
-        columns,
-        provider,
-      });
-      setAutoDocResults(result.data || []);
-    } catch (err: any) {
-      setValidationError(`Auto-document failed: ${(err as any).message || err}`);
-    } finally {
-      setAutoDocLoading(false);
     }
   };
 
@@ -3515,7 +3330,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
       completeOnce(() => {
         clearInterval(elapsedInterval);
         if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-        setStreamingLogs((prev) => [...prev, '⚠️ LLM response timeout (50 s). Switching to local script synthesizer…']);
+        setStreamingLogs((prev) => [...prev, '⚠️ LLM response timeout (50 s). Aborting request — no script generated.']);
         isSimulatedFallback(queryText, payload);
       });
     }, HARD_TIMEOUT_MS);
@@ -3586,7 +3401,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
           } else {
             completeOnce(() => {
               clearTimers();
-              console.warn('WebSocket retries exhausted. Falling back to simulation.');
+              console.warn('WebSocket retries exhausted. Aborting script generation request.');
               isSimulatedFallback(queryText, payload);
             });
           }
@@ -3601,7 +3416,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
         } else {
           completeOnce(() => {
             clearTimers();
-            console.warn('WebSocket initialization failed after retries. Loading backup simulation.', e);
+            console.warn('WebSocket initialization failed after retries. Aborting script generation request.', e);
             isSimulatedFallback(queryText, payload);
           });
         }
@@ -4318,105 +4133,19 @@ Here is a list of all available commands you can run inside this chat window:
   };
 
   const isSimulatedFallback = async (userText: string, payload: any) => {
-    console.log('Simulating fallback user prompt generation:', userText);
-    const logs = [
-      '⚡ Initiating AI Test Generation Specialist...',
-      `🔍 Analyzing source database schema properties for connection ID #${payload.source_connection_id}...`,
-      `👉 Discovered source columns: ${JSON.stringify(payload.source_columns)} on table '${payload.source_table}'`,
-      `🔍 Analyzing target database schema properties for connection ID #${payload.target_connection_id}...`,
-      `👉 Discovered target columns: ${JSON.stringify(payload.target_columns)} on table '${payload.target_table}'`,
-      '🔀 Deciding schema mappings and primary key alignment rules...',
-      '⚠️ No configured AI provider responded in time (connection/network issue). Shifting to local script compiler...',
-      '🛠️ Processing column schema mapping rules...',
-      `  - Key Join keys: [${payload.key_columns}]`,
-      `  - Compare fields: [${payload.compare_columns}]`,
-      '✍️ Synthesizing highly optimized Python PySpark reconciliation script...',
-      '⚙️ Injecting schema assertion test routines and log formatters...',
-      '✅ Script synthesis complete!',
-    ];
-
-    for (let i = 0; i < logs.length; i++) {
-      await new Promise((r) => setTimeout(r, 50));
-      setStreamingLogs((prev) => [...prev, logs[i]]);
-    }
-
+    void payload; // params retained for call-site parity
     setLoading(false);
-    setStreamingLogs((prev) => [...prev, '✅ Fallback script synthesis complete — see pipeline preview in chat.']);
+    setStreamingLogs((prev) => [
+      ...prev,
+      '❌ AI provider did not respond. Request aborted — no script was generated.',
+    ]);
     setRightPanelOpen(true);
-
-    const mockScript = `# =========================================================================
-# AUTO-GENERATED DEQUA ETL RECONCILIATION TEST SCRIPT (SIMULATED FALLBACK)
-# Pipeline: Reconciliation for ${payload.source_table} -> ${payload.target_table}
-# Generated At: ${new Date().toISOString()}
-# Mappings: Key [${payload.key_columns}] | Compare [${payload.compare_columns}]
-# =========================================================================
-
-import sys
-import pandas as pd
-from sqlalchemy import create_engine
-
-def run_validation():
-    print("[INFO] Starting Cross-DB Reconciliation: ${payload.source_table} vs ${payload.target_table}")
-    print("[INFO] Target Join Primary Key: ['${payload.key_columns}']")
-    print("[INFO] Verification Field List: ['${payload.compare_columns}']")
-
-    try:
-        # Load tables
-        src_engine = create_engine("sqlite:///etl_saas.db")
-        df_src = pd.read_sql("SELECT * FROM ${payload.source_table}", src_engine)
-
-        tgt_engine = create_engine("sqlite:///etl_saas.db")
-        df_tgt = pd.read_sql("SELECT * FROM ${payload.target_table}", tgt_engine)
-        print(f"[SUCCESS] Loaded {len(df_src)} source rows and {len(df_tgt)} target rows.")
-    except Exception as e:
-        print(f"[ERROR] Failed to load data tables: {e}")
-        sys.exit(1)
-
-    # Perform reconciliations
-    merged = pd.merge(df_src, df_tgt, on=['${payload.key_columns}'], suffixes=("_src", "_tgt"), how="outer", indicator=True)
-    source_only = merged[merged["_merge"] == "left_only"]
-    target_only = merged[merged["_merge"] == "right_only"]
-
-    print(f"[VALIDATION] Orphan rows count - Source: {len(source_only)} | Target: {len(target_only)}")
-
-    print("[SUCCESS] Column value assertions finished.")
-    if len(source_only) > 0 or len(target_only) > 0:
-        print("ETL Reconciliation Validation Status: FAILED anomalies found.")
-        sys.exit(1)
-    else:
-        print("ETL Reconciliation Validation Status: PASSED successfully!")
-        sys.exit(0)
-
-if __name__ == "__main__":
-    run_validation()`;
-
-    // No AI provider actually ran here (client never got a response from the backend),
-    // so report honest, deterministically-derived figures for the offline synthesizer
-    // instead of fabricating plausible-looking usage/cost numbers.
-    const promptText = `${JSON.stringify(payload.source_columns)}${JSON.stringify(payload.target_columns)}${userText}`;
-    const promptTokens = Math.ceil(promptText.length / 3.8);
-    const completionTokens = Math.ceil(mockScript.length / 3.8);
-    const mockUsage = {
-      prompt_tokens: promptTokens,
-      completion_tokens: completionTokens,
-      total_tokens: promptTokens + completionTokens,
-      estimated_cost: 0,
-      provider: 'offline-synthesizer',
-      model: 'local-template-synthesizer',
-    };
-
-    const preview = buildPipelinePreview(userText, mockScript);
     setMessages((prev) => [
       ...prev,
       {
         sender: 'agent',
-        text: `${isAdmin
-          ? `⚠️ **The selected AI provider — ${PROVIDER_LABELS[provider] || provider} — did not respond in time**, so this plan was generated by the built-in offline synthesizer instead. Check your API key and settings under **Settings → AI Providers**.\n\n`
-          : `ℹ️ *Live AI assistance is temporarily unavailable, so this was prepared by our built-in generator instead — still fully usable, just less tailored. Try again shortly for the AI-enhanced version.*\n\n`
-        }I've analysed your pipeline configuration and prepared a **${preview.focus_label}** plan for **${sourceTable} → ${targetTable}** — ${preview.validation_checks.filter(c => c.enabled).length} of ${preview.validation_checks.length} checks enabled. Review below, toggle any extra checks you want, then deploy with one click.`,
-        pipeline_preview: preview,
-        token_usage: mockUsage,
-        originalPrompt: userText,
+        text: `⚠️ **The AI provider ${PROVIDER_LABELS[provider] || provider} did not respond in time.**\n\nNo script was generated because the request could not be completed. Please check the provider configuration under **Settings → AI Providers**, verify the connection, and try again.`,
+        timestamp: Date.now(),
       },
     ]);
   };
@@ -4431,574 +4160,6 @@ if __name__ == "__main__":
     'w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 focus:outline-none transition-all disabled:opacity-50 font-mono shadow-sm';
 
   // LeftPanel and RightPanel removed for full-width layout.
-
-  const LeftPanel = (
-    <>
-        <div className="border border-slate-200 dark:border-slate-700/60 rounded-xl p-3.5 space-y-3 bg-slate-50 dark:bg-slate-800/50 shadow-sm">
-          <div className="flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-700/60 pb-2">
-            <span className="h-2 w-2 rounded-full bg-blue-500 shadow-sm" />
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Source Endpoint</span>
-          </div>
-
-          <div>
-            <FieldLabel>Connection</FieldLabel>
-            <div className="relative">
-              <Database size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-              <select
-                value={selectedSourceId}
-                onChange={(e) => { setSelectedSourceId(e.target.value); touchConnections(); }}
-                disabled={loading || isViewer}
-                className={`${selectCls} pl-8`}
-              >
-                {connections.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.db_type.toUpperCase()})
-                  </option>
-                ))}
-                {connections.length === 0 && <option>No active connections</option>}
-              </select>
-            </div>
-            {selectedSourceId && !isViewer && (
-              <div className="flex items-center gap-1.5 mt-1">
-                <button type="button"
-                  disabled={connTestState[`src_${selectedSourceId}`] === 'testing'}
-                  onClick={async () => {
-                    const key = `src_${selectedSourceId}`;
-                    setConnTestState(p => ({ ...p, [key]: 'testing' }));
-                    try {
-                      const r = await apiService.testConnection(parseInt(selectedSourceId));
-                      setConnTestState(p => ({ ...p, [key]: r.status === 'ok' || r.status === 'success' ? 'ok' : 'error' }));
-                      setConnTestMsg(p => ({ ...p, [key]: r.message }));
-                    } catch (e: any) {
-                      setConnTestState(p => ({ ...p, [key]: 'error' }));
-                      setConnTestMsg(p => ({ ...p, [key]: e.message || 'Test failed' }));
-                    }
-                    setTimeout(() => setConnTestState(p => ({ ...p, [key]: 'idle' })), 4000);
-                  }}
-                  className="text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 transition-colors disabled:opacity-50">
-                  {connTestState[`src_${selectedSourceId}`] === 'testing' ? <><Loader2 size={9} className="inline animate-spin mr-0.5" />Testing…</> : 'Test'}
-                </button>
-                {connTestState[`src_${selectedSourceId}`] === 'ok' && <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-0.5"><Check size={9} />Connected</span>}
-                {connTestState[`src_${selectedSourceId}`] === 'error' && <span className="text-[10px] text-red-500 font-semibold truncate max-w-[140px]" title={connTestMsg[`src_${selectedSourceId}`]}>✕ Failed</span>}
-              </div>
-            )}
-          </div>
-
-          {useCustomQuery ? (
-            <div>
-              <FieldLabel>Source SQL Query</FieldLabel>
-              <textarea
-                value={sourceQuery}
-                onChange={(e) => setSourceQuery(e.target.value)}
-                disabled={loading || isViewer}
-                placeholder="e.g. SELECT id, amount FROM BRONZE_SALES WHERE amount > 100"
-                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 dark:focus:ring-blue-900/40 transition-all h-24"
-              />
-            </div>
-          ) : (
-            <>
-              {!manualTableInput && sourceSchemas.length > 0 && (
-                <div>
-                  <FieldLabel>Schema</FieldLabel>
-                  <select
-                    value={selectedSourceSchema}
-                    onChange={(e) => { setSelectedSourceSchema(e.target.value); loadSourceTablesForSchema(e.target.value); }}
-                    disabled={loading || isViewer}
-                    className={selectCls}
-                  >
-                    {sourceSchemas.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <FieldLabel>Table</FieldLabel>
-                  <button type="button" title="Refresh tables"
-                    onClick={() => loadSourceSide(false)}
-                    disabled={loadingSourceTables || loading || isViewer}
-                    className="flex items-center gap-1 text-[10px] text-blue-600 hover:text-blue-700 font-semibold transition-colors disabled:opacity-40">
-                    <RefreshCw size={9} className={loadingSourceTables ? 'animate-spin' : ''} />
-                    {loadingSourceTables ? 'Loading…' : 'Refresh'}
-                  </button>
-                </div>
-                <div className="relative">
-                  <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                  {loadingSourceTables ? (
-                    <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
-                      <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
-                    </div>
-                  ) : manualTableInput || sourceTables.length === 0 ? (
-                    <input
-                      type="text"
-                      value={sourceTable}
-                      onChange={(e) => { setSourceTable(e.target.value); touchConnections(); }}
-                      disabled={loading || isViewer}
-                      placeholder="e.g. BRONZE_SALES"
-                      className={`${inputCls} pl-8`}
-                    />
-                  ) : (
-                    <select
-                      value={sourceTable}
-                      onChange={(e) => { setSourceTable(e.target.value); touchConnections(); }}
-                      disabled={loading || isViewer}
-                      className={`${selectCls} pl-8`}
-                    >
-                      <option value="">Select Table</option>
-                      {sourceTables.map((t) => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* TARGET */}
-        <div className="border border-slate-200 dark:border-slate-700/60 rounded-xl p-3.5 space-y-3 bg-slate-50 dark:bg-slate-800/50 shadow-sm">
-          <div className="flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-700/60 pb-2">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-sm" />
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">Target Endpoint</span>
-          </div>
-
-          <div>
-            <FieldLabel>Connection</FieldLabel>
-            <div className="relative">
-              <Database size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-              <select
-                value={selectedTargetId}
-                onChange={(e) => { setSelectedTargetId(e.target.value); touchConnections(); }}
-                disabled={loading || isViewer}
-                className={`${selectCls} pl-8`}
-              >
-                {connections.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.db_type.toUpperCase()})
-                  </option>
-                ))}
-                {connections.length === 0 && <option>No active connections</option>}
-              </select>
-            </div>
-            {selectedTargetId && !isViewer && (
-              <div className="flex items-center gap-1.5 mt-1">
-                <button type="button"
-                  disabled={connTestState[`tgt_${selectedTargetId}`] === 'testing'}
-                  onClick={async () => {
-                    const key = `tgt_${selectedTargetId}`;
-                    setConnTestState(p => ({ ...p, [key]: 'testing' }));
-                    try {
-                      const r = await apiService.testConnection(parseInt(selectedTargetId));
-                      setConnTestState(p => ({ ...p, [key]: r.status === 'ok' || r.status === 'success' ? 'ok' : 'error' }));
-                      setConnTestMsg(p => ({ ...p, [key]: r.message }));
-                    } catch (e: any) {
-                      setConnTestState(p => ({ ...p, [key]: 'error' }));
-                      setConnTestMsg(p => ({ ...p, [key]: e.message || 'Test failed' }));
-                    }
-                    setTimeout(() => setConnTestState(p => ({ ...p, [key]: 'idle' })), 4000);
-                  }}
-                  className="text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-emerald-600 hover:border-emerald-300 transition-colors disabled:opacity-50">
-                  {connTestState[`tgt_${selectedTargetId}`] === 'testing' ? <><Loader2 size={9} className="inline animate-spin mr-0.5" />Testing…</> : 'Test'}
-                </button>
-                {connTestState[`tgt_${selectedTargetId}`] === 'ok' && <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-0.5"><Check size={9} />Connected</span>}
-                {connTestState[`tgt_${selectedTargetId}`] === 'error' && <span className="text-[10px] text-red-500 font-semibold truncate max-w-[140px]" title={connTestMsg[`tgt_${selectedTargetId}`]}>✕ Failed</span>}
-              </div>
-            )}
-          </div>
-
-          {useCustomQuery ? (
-            <div>
-              <FieldLabel>Target SQL Query</FieldLabel>
-              <textarea
-                value={targetQuery}
-                onChange={(e) => setTargetQuery(e.target.value)}
-                disabled={loading || isViewer}
-                placeholder="e.g. SELECT id, total_amount AS amount FROM GOLD_SALES_AGG WHERE total_amount > 100"
-                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100 dark:focus:ring-blue-900/40 transition-all h-24"
-              />
-            </div>
-          ) : (
-            <>
-              {!manualTableInput && targetSchemas.length > 0 && (
-                <div>
-                  <FieldLabel>Schema</FieldLabel>
-                  <select
-                    value={selectedTargetSchema}
-                    onChange={(e) => { setSelectedTargetSchema(e.target.value); loadTargetTablesForSchema(e.target.value); }}
-                    disabled={loading || isViewer}
-                    className={selectCls}
-                  >
-                    {targetSchemas.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <FieldLabel>Table</FieldLabel>
-                  <button type="button" title="Refresh tables"
-                    onClick={() => loadTargetSide(false)}
-                    disabled={loadingTargetTables || loading || isViewer}
-                    className="flex items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 font-semibold transition-colors disabled:opacity-40">
-                    <RefreshCw size={9} className={loadingTargetTables ? 'animate-spin' : ''} />
-                    {loadingTargetTables ? 'Loading…' : 'Refresh'}
-                  </button>
-                </div>
-                <div className="relative">
-                  <Layers size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                  {loadingTargetTables ? (
-                    <div className={`${selectCls} pl-8 flex items-center gap-2 text-slate-400`}>
-                      <Loader2 size={11} className="animate-spin shrink-0" /> Loading tables…
-                    </div>
-                  ) : manualTableInput || targetTables.length === 0 ? (
-                    <input
-                      type="text"
-                      value={targetTable}
-                      onChange={(e) => { setTargetTable(e.target.value); touchConnections(); }}
-                      disabled={loading || isViewer}
-                      placeholder="e.g. GOLD_SALES_AGG"
-                      className={`${inputCls} pl-8`}
-                    />
-                  ) : (
-                    <select
-                      value={targetTable}
-                      onChange={(e) => { setTargetTable(e.target.value); touchConnections(); }}
-                      disabled={loading || isViewer}
-                      className={`${selectCls} pl-8`}
-                    >
-                      <option value="">Select Table</option>
-                      {targetTables.map((t) => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Column Mapper */}
-        <div className="border-t border-slate-100 pt-3 mt-3 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">
-              <Network size={12} className="text-blue-500" />
-              Column Mapper
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleAutoMap}
-                disabled={loading || isViewer}
-                className="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 text-[10px] font-semibold uppercase tracking-wide transition-colors disabled:opacity-40"
-              >
-                Auto-Map
-              </button>
-              <button
-                type="button"
-                onClick={handleAddMapping}
-                disabled={loading || isViewer}
-                className="flex items-center gap-0.5 px-2 py-1 rounded-md bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold uppercase tracking-wide transition-colors disabled:opacity-40"
-              >
-                <Plus size={10} /> Add
-              </button>
-            </div>
-          </div>
-
-          {mappings.length === 0 ? (
-            <p className="text-xs text-slate-400 italic text-center py-3 bg-slate-50 rounded-lg border border-slate-100">
-              No columns mapped. Click Auto-Map to scan fields.
-            </p>
-          ) : (
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
-              {mappings.map((mapping, idx) => {
-                const exactMatch = mapping.source.toLowerCase() === mapping.target?.toLowerCase();
-                return (
-                  <div key={idx} className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm space-y-2 group">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleMappingChange(idx, { isKey: !mapping.isKey })}
-                          disabled={loading || isViewer}
-                          className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${mapping.isKey
-                              ? 'bg-blue-100 text-blue-700 border border-blue-200'
-                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            }`}
-                        >
-                          {mapping.isKey ? 'Key' : 'Compare'}
-                        </button>
-                        {!mapping.isKey && (
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${exactMatch
-                                ? 'bg-emerald-50 text-emerald-600'
-                                : 'bg-amber-50 text-amber-600'
-                              }`}
-                          >
-                            {exactMatch ? 'Match' : 'Alias'}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteMapping(idx)}
-                        disabled={loading || isViewer}
-                        className="p-1 rounded hover:bg-red-50 text-slate-300 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
-                        title="Remove mapping"
-                      >
-                        <Trash2 size={11} />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <span className="block text-[9px] text-slate-400 uppercase font-semibold mb-0.5">Source</span>
-                        <select
-                          value={mapping.source}
-                          onChange={(e) => handleMappingChange(idx, { source: e.target.value })}
-                          disabled={loading || isViewer}
-                          className="w-full px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-700 dark:text-slate-300 focus:border-blue-500 focus:outline-none font-mono disabled:opacity-50"
-                        >
-                          {sourceColumns.length === 0 ? (
-                            <option value={mapping.source}>{mapping.source}</option>
-                          ) : (
-                            sourceColumns.map((c) => <option key={c} value={c}>{c}</option>)
-                          )}
-                        </select>
-                      </div>
-                      <div>
-                        <span className="block text-[9px] text-slate-400 uppercase font-semibold mb-0.5">Target</span>
-                        <select
-                          value={mapping.target || ''}
-                          onChange={(e) => handleMappingChange(idx, { target: e.target.value })}
-                          disabled={loading || isViewer}
-                          className="w-full px-2 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-xs text-slate-700 dark:text-slate-300 focus:border-blue-500 focus:outline-none font-mono disabled:opacity-50"
-                        >
-                          {targetColumns.length === 0 ? (
-                            <option value={mapping.target}>{mapping.target}</option>
-                          ) : (
-                            targetColumns.map((c) => <option key={c} value={c}>{c}</option>)
-                          )}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Quick Column Library */}
-        {(sourceColumns.length > 0 || targetColumns.length > 0) && (
-          <div className="border-t border-slate-100 pt-3 mt-3">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Quick Add</p>
-            <div className="grid grid-cols-2 gap-2 text-[10px]">
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase font-semibold mb-1 truncate">
-                  Source ({sourceTable})
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {sourceColumns.map((col) => {
-                    const isKey = mappings.some((m) => m.source === col && m.isKey);
-                    const isComp = mappings.some((m) => m.source === col && !m.isKey);
-                    return (
-                      <button
-                        key={col}
-                        type="button"
-                        onClick={() => toggleCompareColumn(col)}
-                        onDoubleClick={() => toggleKeyColumn(col)}
-                        title="Click to toggle compare, double-click to toggle key"
-                        className={`px-1.5 py-0.5 rounded border font-mono text-[9px] transition-colors ${isKey
-                            ? 'bg-blue-100 text-blue-700 border-blue-200 font-bold'
-                            : isComp
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
-                          }`}
-                      >
-                        {col}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase font-semibold mb-1 truncate">
-                  Target ({targetTable})
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {targetColumns.map((col) => {
-                    const isKey = mappings.some((m) => m.target === col && m.isKey);
-                    const isComp = mappings.some((m) => m.target === col && !m.isKey);
-                    return (
-                      <button
-                        key={col}
-                        type="button"
-                        onClick={() => toggleCompareColumn(col)}
-                        onDoubleClick={() => toggleKeyColumn(col)}
-                        title="Click to toggle compare, double-click to toggle key"
-                        className={`px-1.5 py-0.5 rounded border font-mono text-[9px] transition-colors ${isKey
-                            ? 'bg-blue-100 text-blue-700 border-blue-200 font-bold'
-                            : isComp
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-400'
-                          }`}
-                      >
-                        {col}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Auto-document */}
-        {(sourceColumns.length > 0 || targetColumns.length > 0) && !isViewer && (
-          <div className="border-t border-slate-100 pt-3 mt-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                <BookOpen size={11} className="text-indigo-500" />
-                AI Column Docs
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  const cols = sourceColumns.length > 0 ? sourceColumns : targetColumns;
-                  const connId = sourceColumns.length > 0 ? selectedSourceId : selectedTargetId;
-                  const tbl = sourceColumns.length > 0 ? sourceTable : targetTable;
-                  handleAutoDocument(connId, tbl, cols);
-                }}
-                disabled={autoDocLoading || loading}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200 text-[10px] font-semibold uppercase tracking-wide transition-colors disabled:opacity-40"
-              >
-                {autoDocLoading ? <><Loader2 size={9} className="animate-spin" /> Generating…</> : <><Sparkles size={9} /> Auto-doc</>}
-              </button>
-            </div>
-            {autoDocResults && autoDocTable && (
-              <div className="bg-slate-50 rounded-lg border border-slate-100 p-2.5 space-y-1.5 max-h-48 overflow-y-auto">
-                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">{autoDocTable} — {autoDocResults.length} columns</p>
-                {autoDocResults.map((row, idx) => (
-                  <div key={idx} className="flex gap-2 items-start">
-                    <span className="font-mono text-[10px] font-semibold text-indigo-700 dark:text-indigo-400 shrink-0 min-w-[80px] truncate">{row.column}</span>
-                    <span className="text-[10px] text-slate-500 leading-relaxed flex-1">{row.description}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Advanced text inputs */}
-        <div className="border-t border-slate-100 pt-3 mt-3">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs text-slate-400">Custom column strings</span>
-            <button
-              type="button"
-              onClick={() => setShowAdvancedText(!showAdvancedText)}
-              className="text-xs text-blue-600 hover:text-blue-700 font-semibold underline"
-            >
-              {showAdvancedText ? 'Hide' : 'Advanced'}
-            </button>
-          </div>
-          {showAdvancedText && (
-            <div className="space-y-3 mt-2 p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/50">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Visual Column Mapper</span>
-                {!isViewer && (
-                  <button type="button" onClick={handleAddMapping}
-                    className="text-[10px] font-bold text-blue-600 hover:text-blue-500 flex items-center gap-1">
-                    ➕ Add Match
-                  </button>
-                )}
-              </div>
-              {mappings.length === 0 ? (
-                <p className="text-[10px] text-slate-400 dark:text-slate-500 italic py-2">No mappings configured. Click "Add Match" to map columns.</p>
-              ) : (
-                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                  {mappings.map((m, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-1.5 items-center bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-2 rounded-lg shadow-sm">
-                      <div className="col-span-5">
-                        <select value={m.source} onChange={e => handleMappingChange(idx, { source: e.target.value })}
-                          disabled={loading || isViewer}
-                          className="w-full text-[10px] font-medium py-1 px-1.5 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none">
-                          {sourceColumns.map(c => <option key={c} value={c}>{c}</option>)}
-                          {!sourceColumns.includes(m.source) && <option value={m.source}>{m.source}</option>}
-                        </select>
-                      </div>
-                      <div className="col-span-1 text-center text-slate-400 text-xs">➡️</div>
-                      <div className="col-span-4">
-                        <select value={m.target || m.source} onChange={e => handleMappingChange(idx, { target: e.target.value })}
-                          disabled={loading || isViewer}
-                          className="w-full text-[10px] font-medium py-1 px-1.5 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none">
-                          {targetColumns.map(c => <option key={c} value={c}>{c}</option>)}
-                          {m.target && !targetColumns.includes(m.target) && <option value={m.target}>{m.target}</option>}
-                        </select>
-                      </div>
-                      <div className="col-span-1.5 flex items-center justify-center gap-1">
-                        <label className="flex items-center gap-1 cursor-pointer" title="Flag as Join Key">
-                          <input type="checkbox" checked={m.isKey} onChange={e => handleMappingChange(idx, { isKey: e.target.checked })}
-                            disabled={loading || isViewer}
-                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-3 w-3 shrink-0" />
-                          <span className="text-[9px] font-bold text-slate-400">Key</span>
-                        </label>
-                      </div>
-                      <div className="col-span-0.5 text-right">
-                        {!isViewer && (
-                          <button type="button" onClick={() => handleDeleteMapping(idx)}
-                            className="text-red-500 hover:text-red-600 p-0.5" title="Remove Match">
-                            ✕
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Automatic pipeline mode actions panel */}
-        {automaticPipelineMode && (
-          <div className="mt-4 p-3.5 border border-blue-100 dark:border-blue-900/60 rounded-xl bg-blue-50/40 dark:bg-blue-950/20 space-y-2.5 shadow-sm">
-            <div className="flex items-center gap-1.5">
-              <Sparkles size={14} className="text-blue-600 dark:text-blue-400 animate-pulse shrink-0" />
-              <span className="text-xs font-bold text-blue-800 dark:text-blue-300">Automatic Pipeline Setup</span>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              Select your source and target endpoints, and Dequa will automatically analyze tables, align column schemas, and synthesize your validation rules.
-            </p>
-            
-            <button
-              type="button"
-              disabled={loading || !selectedSourceId || !selectedTargetId || !sourceTable || !targetTable}
-              onClick={() => {
-                runCodeGeneration("Generate a full data reconciliation pipeline comparing the source and target tables, verifying counts, duplicates, nulls, and value mapping parity.");
-              }}
-              className="w-full py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/10 hover:shadow-blue-500/20 flex items-center justify-center gap-1.5 focus:outline-none"
-            >
-              {loading ? (
-                <>
-                  <Loader2 size={12} className="animate-spin" /> Synthesizing...
-                </>
-              ) : (
-                <>
-                  <Sparkles size={12} /> Auto-Generate Pipeline
-                </>
-              )}
-            </button>
-          </div>
-        )}
-
-
-
-      {/* Footer hint */}
-      <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0">
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed">
-          Use Visual Mapper to align mismatched column names between Source and Target tables.
-        </p>
-      </div>
-    </>
-  );
 
   // ---------------------------------------------------------------------------
   // Center panel (Chat)
@@ -5015,8 +4176,8 @@ if __name__ == "__main__":
             <Bot size={13} className="text-blue-600" />
           </div>
           <div className="min-w-0 hidden xl:block">
-            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight whitespace-nowrap truncate">AI Studio</h2>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">Generate & deploy validation scripts</p>
+            <h2 className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight whitespace-nowrap truncate">AI Prompt Lab & Testbed</h2>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">Author & test prompt templates with live schema context</p>
           </div>
           {sessionTotalCost > 0 && (
             <span className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0" title="Estimated cost for this session">
@@ -5027,7 +4188,7 @@ if __name__ == "__main__":
         </div>
 
         {/* Live Context Active Status Indicator */}
-        <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-250 dark:border-emerald-900 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+        <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
           Live Context Active
         </div>
@@ -5111,7 +4272,7 @@ if __name__ == "__main__":
             type="button"
             onClick={async () => {
               try {
-                const updated = await apiService.shareChatSession(parseInt(activeSessionId));
+                const updated = await platformService.shareChatSession(parseInt(activeSessionId));
                 setSessions(prev => prev.map(s => s.id === updated.id ? { ...s, is_shared: updated.is_shared } : s));
                 if (updated.is_shared) {
                   const shareUrl = `${window.location.origin}/share/chat/${updated.id}`;
@@ -6115,7 +5276,7 @@ if __name__ == "__main__":
       {!fullPageMode && normalLayout}
 
       {/* Full-page overlay — covers sidebar + header */}
-      {fullPageMode && createPortal(
+      {fullPageMode && isActive && createPortal(
         <div className="fixed inset-0 z-[9998] bg-slate-100 dark:bg-slate-950 flex flex-col overflow-hidden p-3">
           <div className="flex items-center gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0 shadow-sm rounded-t-xl">
             <div

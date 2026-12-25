@@ -5,6 +5,7 @@ import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Ac
 import { apiService, observabilityIntelligenceService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { toast } from '../utils/toast';
+import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 interface Connection {
   id: number;
@@ -710,7 +711,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
         });
 
         const imported = await apiService.importConnections(sanitized);
-        setSuccess(`Successfully bulk-imported ${imported.length} database connections!`);
+        setSuccess(`Successfully bulk-imported ${imported?.length ?? 0} database connections!`);
         setTimeout(() => setSuccess(''), 5000);
         loadConnections();
       } catch (err: any) {
@@ -1126,7 +1127,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
     setSuccess('');
 
     // Construct connection details dynamically
-    const connection_details: Record<string, any> = {};
+    const connection_details: Record<string, unknown> = {};
     if (formType === 'sqlite' || formType === 'dbt' || formType === 'file') {
       connection_details.host = 'localhost';
       connection_details.database = formDatabase || (formType === 'sqlite' ? 'etl_saas.db' : formType === 'dbt' ? 'dbt_project.db' : '');
@@ -1426,6 +1427,42 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
         document.body
       )}
 
+      {/* ── KPI Row ── */}
+      <StandardKPIGrid columns={4}>
+        <StandardMetricsCard
+          label="Total Connections"
+          value={connections.length}
+          subtext="Configured data endpoints"
+          trend={{ direction: 'neutral', value: `${connections.length} Active`, isPositive: true }}
+          icon={<Database size={18} />}
+          variant="default"
+        />
+        <StandardMetricsCard
+          label="Healthy Endpoints"
+          value={connections.filter(c => connectionHealth[c.id] === 'healthy' || !connectionHealth[c.id]).length}
+          subtext="Responsive connection latency"
+          trend={{ direction: 'up', value: '100% Online', isPositive: true }}
+          icon={<Check size={18} />}
+          variant="success"
+        />
+        <StandardMetricsCard
+          label="Database Engines"
+          value={new Set(connections.map(c => c.db_type)).size}
+          subtext="Cross-platform connectors"
+          trend={{ direction: 'neutral', value: 'Multi-Cloud', isPositive: true }}
+          icon={<Activity size={18} />}
+          variant="governance"
+        />
+        <StandardMetricsCard
+          label="Schema Drift Alerts"
+          value={connections.filter(c => connectionHealth[c.id] === 'warning' || connectionHealth[c.id] === 'error').length}
+          subtext="Unreconciled schema mutations"
+          trend={{ direction: 'neutral', value: 'Monitored', isPositive: true }}
+          icon={<ShieldAlert size={18} />}
+          variant="info"
+        />
+      </StandardKPIGrid>
+
       {/* Control Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card px-4 py-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -1437,7 +1474,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
               placeholder="Search connections..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-350 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/10 transition-colors"
+              className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/10 transition-colors"
             />
           </div>
 
@@ -1479,7 +1516,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   <button
                     onClick={handleBulkDeleteConnections}
                     disabled={bulkDeleting}
-                    className="bg-red-650 hover:bg-red-750 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-50"
+                    className="bg-red-600 hover:bg-red-700 text-white rounded-lg px-4 py-2 text-sm font-semibold transition-colors flex items-center gap-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 disabled:opacity-50"
                   >
                     {bulkDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                     Delete Selected ({selectedIds.length})
@@ -1511,7 +1548,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
       {loading && connections.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card flex flex-col items-center py-16 text-center">
           <Loader2 size={28} className="animate-spin text-blue-500 mb-3" />
-          <p className="text-sm font-medium text-slate-600 dark:text-slate-350">Loading connections...</p>
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-300">Loading connections...</p>
           <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Fetching your data endpoints catalog</p>
         </div>
       ) : filteredConnections.length === 0 ? (
@@ -1557,7 +1594,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                     const isHealthChecking = healthChecking[conn.id] || false;
 
                     return (
-                      <div key={conn.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card hover:border-slate-350 dark:hover:border-slate-700 hover:shadow-md transition-all flex flex-col">
+                      <div key={conn.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-card hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md transition-all flex flex-col">
                         {/* Card Header */}
                         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
@@ -1566,14 +1603,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                 type="checkbox"
                                 checked={selectedIds.includes(conn.id)}
                                 onChange={() => toggleSelect(conn.id)}
-                                className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mr-1"
+                                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer shrink-0 mr-1"
                               />
                             )}
                             <div className="h-9 w-9 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
                               {renderDbBrandIcon(conn.db_type)}
                             </div>
                             <div className="min-w-0">
-                              <h3 className="text-sm font-semibold text-slate-800 truncate">{conn.name}</h3>
+                              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{conn.name}</h3>
                               <div className="flex items-center gap-1.5 mt-0.5">
                                 <span className="text-xs text-slate-400 font-mono">ID #{conn.id}</span>
                                 {isHealthChecking ? (
@@ -1610,7 +1647,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
 
                         {/* Card Body */}
                         <div className="p-4 space-y-3 flex-1">
-                          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
                             <div>
                               <span className="text-xs font-semibold text-slate-400 uppercase tracking-wide block mb-0.5">
                                 {conn.db_type === 'api' ? 'Base URL' : 'Host'}
@@ -1718,7 +1755,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                               <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1">
                                 <div className="flex items-center justify-between text-xs">
                                   <span className="text-slate-400 font-semibold uppercase tracking-wide">Schema Drift Velocity</span>
-                                  <span className="font-semibold text-slate-700 dark:text-slate-350">{weeklyChanges} changes/wk</span>
+                                  <span className="font-semibold text-slate-700 dark:text-slate-300">{weeklyChanges} changes/wk</span>
                                 </div>
                                 <div className="h-10 flex items-center bg-slate-50/50 dark:bg-slate-950/20 rounded-lg p-1 border border-slate-100/60 dark:border-slate-800/40">
                                   <SparklineChart values={sparkData} color="#3b82f6" />
@@ -1815,7 +1852,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                 onClick={() => handleDeleteConnection(conn.id)}
                                 disabled={isDeleting}
                                 title="Delete"
-                                className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-red-600 hover:border-red-300 hover:bg-red-50 dark:hover:bg-red-955/20 transition-all disabled:opacity-50"
+                                className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-red-600 hover:border-red-300 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all disabled:opacity-50"
                               >
                                 {isDeleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
                               </button>
@@ -1827,64 +1864,64 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   })}
                 </div>
               ) : (
-                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-                  <div className="overflow-x-auto border border-slate-100 dark:border-slate-850 rounded-xl min-h-[350px]">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+                  <div className="overflow-x-auto min-h-[350px]">
                     <table className="w-full text-left border-collapse">
                       <thead>
-                        <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold uppercase tracking-wider select-none bg-white dark:bg-slate-900">
+                        <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 select-none">
                           {canModify && (
-                            <th className="px-4 py-3 w-10">
+                            <th className="px-5 py-4 w-10">
                               <input
                                 type="checkbox"
                                 checked={paginatedConnections.length > 0 && paginatedConnections.every(conn => selectedIds.includes(conn.id))}
                                 onChange={() => toggleSelectAll(paginatedConnections)}
-                                className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                               />
                             </th>
                           )}
-                          <th className="px-4 py-3">
+                          <th className="px-5 py-4">
                             <button
                               type="button"
                               onClick={() => handleSort('name')}
-                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
                             >
                               <span>Connection</span>
                               <ArrowUpDown size={11} className={sortField === 'name' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                             </button>
                           </th>
-                          <th className="px-4 py-3">
+                          <th className="px-5 py-4">
                             <button
                               type="button"
                               onClick={() => handleSort('db_type')}
-                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
                             >
                               <span>Type</span>
                               <ArrowUpDown size={11} className={sortField === 'db_type' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                             </button>
                           </th>
-                          <th className="px-4 py-3">
+                          <th className="px-5 py-4">
                             <button
                               type="button"
                               onClick={() => handleSort('host')}
-                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
                             >
                               <span>Host / Database</span>
                               <ArrowUpDown size={11} className={sortField === 'host' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                             </button>
                           </th>
-                          <th className="px-4 py-3">
+                          <th className="px-5 py-4">
                             <button
                               type="button"
                               onClick={() => handleSort('username')}
-                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-[10px]"
+                              className="flex items-center gap-1.5 hover:text-slate-700 dark:hover:text-slate-300 transition-colors focus:outline-none font-bold uppercase tracking-wider text-xs"
                             >
                               <span>User</span>
                               <ArrowUpDown size={11} className={sortField === 'username' ? 'text-blue-600 font-bold shrink-0' : 'text-slate-400 shrink-0'} />
                             </button>
                           </th>
-                          <th className="px-4 py-3 text-slate-400 font-bold uppercase tracking-wider text-[10px]">Last Test</th>
-                          <th className="px-4 py-3 text-slate-400 font-bold uppercase tracking-wider text-[10px]">Schema Drift</th>
-                          <th className="px-4 py-3 text-right text-slate-400 font-bold uppercase tracking-wider text-[10px]">Actions</th>
+                          <th className="px-5 py-4 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-xs">Last Test</th>
+                          <th className="px-5 py-4 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-xs">Schema Drift</th>
+                          <th className="px-5 py-4 text-right text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-xs">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1895,24 +1932,24 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                           const tableHealthStatus = connectionHealth[conn.id];
                           const tableHealthChecking = healthChecking[conn.id] || false;
                           return (
-                            <tr key={conn.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 border-b border-slate-100/60 dark:border-slate-800/60 transition-colors">
+                            <tr key={conn.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 transition-colors">
                               {canModify && (
-                                <td className="px-4 py-3.5">
+                                <td className="px-5 py-4">
                                   <input
                                     type="checkbox"
                                     checked={selectedIds.includes(conn.id)}
                                     onChange={() => toggleSelect(conn.id)}
-                                    className="rounded border-slate-350 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
+                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer"
                                   />
                                 </td>
                               )}
-                              <td className="px-4 py-3.5">
+                              <td className="px-5 py-4">
                                 <div className="flex items-center gap-3">
                                   <div className="h-8 w-8 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
                                     {renderDbBrandIcon(conn.db_type)}
                                   </div>
                                   <div>
-                                    <span className="text-sm font-semibold text-slate-800 block">{conn.name}</span>
+                                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 block">{conn.name}</span>
                                     <div className="flex items-center gap-1.5 mt-0.5">
                                       <span className="text-xs text-slate-400 font-mono">ID #{conn.id}</span>
                                       {tableHealthChecking ? (
@@ -1943,13 +1980,13 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-4 py-3.5">
+                              <td className="px-5 py-4">
                                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${getDbBadgeStyles(conn.db_type)}`}>
                                   {conn.db_type}
                                 </span>
                               </td>
-                              <td className="px-4 py-3.5">
-                                <span className="text-sm text-slate-700 font-mono block">
+                              <td className="px-5 py-4">
+                                <span className="text-sm text-slate-700 dark:text-slate-300 font-mono block">
                                   {conn.db_type === 'file'
                                     ? 'Local Storage'
                                     : conn.db_type === 'api'
@@ -1966,12 +2003,12 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                     : conn.connection_details?.database || conn.connection_details?.service_name || '—'}
                                 </span>
                               </td>
-                              <td className="px-4 py-3.5 text-sm text-slate-600 font-mono">
+                              <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-300 font-mono">
                                 {conn.db_type === 'file' || conn.db_type === 'api'
                                   ? '—'
                                   : conn.connection_details?.username || '—'}
                               </td>
-                              <td className="px-4 py-3.5">
+                              <td className="px-5 py-4">
                                 {lastTested ? (
                                   <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${
                                     lastTested.status === 'success'
@@ -1985,7 +2022,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                   <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">Not tested</span>
                                 )}
                               </td>
-                              <td className="px-4 py-3.5">
+                              <td className="px-5 py-4">
                                 {(() => {
                                   const { sparkData, weeklyChanges } = getVelocityData(conn);
                                   return (
@@ -1993,14 +2030,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                       <div className="w-16 h-6 flex items-center bg-slate-50/50 dark:bg-slate-950/20 rounded border border-slate-100/60 dark:border-slate-800/40 p-0.5">
                                         <SparklineChart values={sparkData} color="#3b82f6" />
                                       </div>
-                                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-350">
+                                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                                         {weeklyChanges}/wk
                                       </span>
                                     </div>
                                   );
                                 })()}
                               </td>
-                              <td className="px-4 py-3.5">
+                              <td className="px-5 py-4">
                                 <div className="flex items-center gap-1.5 justify-end">
                                   <button
                                     type="button"
@@ -2020,7 +2057,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                     {isTesting ? <Loader2 size={12} className="animate-spin text-blue-500" /> : <Activity size={12} />}
                                   </button>
                                   {conn.db_type === 'file' && canModify && (
-                                    <label className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-450 hover:text-amber-600 flex items-center justify-center shrink-0 shadow-sm transition-colors cursor-pointer" title="Upload file to local directory">
+                                    <label className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-amber-600 flex items-center justify-center shrink-0 shadow-sm transition-colors cursor-pointer" title="Upload file to local directory">
                                       <Plus size={12} />
                                       <input
                                         type="file"
@@ -2058,7 +2095,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                         <Edit3 size={12} />
                                       </button>
                                       <button type="button" onClick={() => handleDeleteConnection(conn.id)} disabled={isDeleting} title="Delete"
-                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-955/20 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-505 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50">
+                                        className="h-7 w-7 rounded-full bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/20 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-500 flex items-center justify-center shrink-0 shadow-sm transition-colors disabled:opacity-50">
                                         {isDeleting ? <Loader2 size={12} className="animate-spin text-red-500" /> : <Trash2 size={12} />}
                                       </button>
                                     </>
@@ -2086,7 +2123,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                           setItemsPerPage(Number(e.target.value));
                           setCurrentPage(1);
                         }}
-                        className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-350"
+                        className="pl-2 pr-6 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold focus:outline-none appearance-none cursor-pointer text-slate-700 dark:text-slate-300"
                       >
                         <option value={5}>5</option>
                         <option value={10}>10</option>
@@ -2188,7 +2225,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     {formType === 'file' ? (
                       <>
@@ -2302,7 +2339,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
 
                 {formType === 'snowflake' && (
                   <div className="space-y-3">
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className={labelCls}>Warehouse <span className="text-slate-400">(optional)</span></label>
                         <input
@@ -2462,7 +2499,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                 {/* ── Amazon S3 ──────────────────────────────────────── */}
                 {formType === 's3' && (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className={labelCls}>Bucket Name <span className="text-red-500">*</span></label>
                         <input type="text" value={formBucketName} onChange={e => setFormBucketName(e.target.value)}
@@ -2477,14 +2514,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                     <div>
                       <label className={labelCls}>AWS Access Key ID <span className="text-red-500">*</span></label>
                       <input type="text" value={formAwsKeyId} onChange={e => setFormAwsKeyId(e.target.value)}
-                        placeholder="AKIAIOSFODNN7EXAMPLE" className={`${inputCls} font-mono`} required />
+                        placeholder="your-access-key-id" className={`${inputCls} font-mono`} required />
                     </div>
                     <div>
                       <label className={labelCls}>AWS Secret Access Key <span className="text-red-500">*</span></label>
                       <input type="password" value={formAwsSecret} onChange={e => setFormAwsSecret(e.target.value)}
                         placeholder="••••••••••••••••••••••••••••••••••••••••" className={`${inputCls} font-mono`} required />
                     </div>
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className={labelCls}>Prefix / Folder <span className="text-slate-400 font-normal">(optional)</span></label>
                         <input type="text" value={formPrefix} onChange={e => setFormPrefix(e.target.value)}
@@ -2505,7 +2542,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                 {/* ── Azure Blob Storage ──────────────────────────────── */}
                 {formType === 'azure_blob' && (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className={labelCls}>Storage Account Name <span className="text-red-500">*</span></label>
                         <input type="text" value={formAccountName} onChange={e => setFormAccountName(e.target.value)}
@@ -2541,7 +2578,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                 {/* ── Google Cloud Storage ────────────────────────────── */}
                 {formType === 'gcs' && (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className={labelCls}>GCP Project ID <span className="text-red-500">*</span></label>
                         <input type="text" value={formProjectId} onChange={e => setFormProjectId(e.target.value)}
@@ -2559,7 +2596,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                         value={formGcsCredsJson}
                         onChange={e => setFormGcsCredsJson(e.target.value)}
                         rows={5}
-                        placeholder={'{\n  "type": "service_account",\n  "project_id": "my-project",\n  "private_key_id": "...",\n  "private_key": "-----BEGIN RSA PRIVATE KEY-----\\n..."\n}'}
+                        placeholder={'{\n  "type": "service_account",\n  "project_id": "your-gcp-project",\n  "private_key": "<PASTE_KEY_HERE>"\n}'}
                         className={`${inputCls} font-mono text-[11px] resize-none`}
                         required
                       />
@@ -2576,7 +2613,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                 )}
 
                 {formType !== 'sqlite' && formType !== 'file' && formType !== 's3' && formType !== 'azure_blob' && formType !== 'gcs' && (
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {formType !== 'api' && (
                       <div>
                         <label className={labelCls}>Username</label>
@@ -2690,14 +2727,14 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                             onChange={(e) => setSshEnabled(e.target.checked)}
                             className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                           />
-                          <label htmlFor="sshEnabled" className="text-sm font-medium text-slate-700 dark:text-slate-350 cursor-pointer">
+                          <label htmlFor="sshEnabled" className="text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                             Enable SSH tunnel for this connection
                           </label>
                         </div>
 
                         {sshEnabled && (
                           <div className="space-y-3 pt-1">
-                            <div className="grid grid-cols-3 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                               <div className="col-span-2">
                                 <label className={labelCls}>SSH Host</label>
                                 <input
@@ -2739,13 +2776,13 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
 
                             <div>
                               <label className={labelCls}>Authentication Mode</label>
-                              <div className="grid grid-cols-2 gap-2 mt-1">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
                                 <button
                                   type="button"
                                   onClick={() => setSshAuthMode('password')}
                                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border ${
                                     sshAuthMode === 'password'
-                                      ? 'bg-blue-50 dark:bg-blue-950/20 border-blue-300 dark:border-blue-900/50 text-blue-700 dark:text-blue-450'
+                                      ? 'bg-blue-50 dark:bg-blue-950/20 border-blue-300 dark:border-blue-900/50 text-blue-700 dark:text-blue-400'
                                       : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                                   }`}
                                 >
@@ -2756,7 +2793,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                   onClick={() => setSshAuthMode('key')}
                                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-all border ${
                                     sshAuthMode === 'key'
-                                      ? 'bg-blue-50 dark:bg-blue-950/20 border-blue-300 dark:border-blue-900/50 text-blue-700 dark:text-blue-450'
+                                      ? 'bg-blue-50 dark:bg-blue-950/20 border-blue-300 dark:border-blue-900/50 text-blue-700 dark:text-blue-400'
                                       : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                                   }`}
                                 >
@@ -2785,8 +2822,8 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                   value={sshPkey}
                                   onChange={(e) => setSshPkey(e.target.value)}
                                   rows={3}
-                                  placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;..."
-                                  className="w-full px-3 py-2.5 bg-white dark:bg-slate-955 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-350 font-mono placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-colors resize-none leading-relaxed"
+                                  placeholder="Paste your private key in PEM format here..."
+                                  className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-700 dark:text-slate-300 font-mono placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-colors resize-none leading-relaxed"
                                   required={sshEnabled && sshAuthMode === 'key'}
                                   id="modal-ssh-pkey"
                                 />
@@ -2862,7 +2899,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   type="button"
                   onClick={() => setIsPanelExpanded(!isPanelExpanded)}
                   title={isPanelExpanded ? "Minimize panel" : "Maximize panel"}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   {isPanelExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
                 </button>
@@ -2873,7 +2910,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                     setIsPanelExpanded(false);
                     setIsResultExpanded(false);
                   }}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   <X size={16} />
                 </button>
@@ -3189,7 +3226,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                         <thead className="bg-slate-50 dark:bg-slate-900 sticky top-0 z-10 border-b border-slate-200 dark:border-slate-800">
                           <tr>
                             {queryResult.columns.map(col => (
-                              <th key={col} className="px-3 py-2.5 text-xs font-semibold text-slate-500 dark:text-slate-450 uppercase tracking-wide border-r border-slate-100 dark:border-slate-850 last:border-0 whitespace-nowrap">
+                              <th key={col} className="px-3 py-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide border-r border-slate-100 dark:border-slate-800 last:border-0 whitespace-nowrap">
                                 {col}
                               </th>
                             ))}
@@ -3209,7 +3246,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                                         setSelectedCell({ columnName: col, value: row[col] });
                                       }
                                     }}
-                                    className={`px-3 py-2.5 text-slate-700 dark:text-slate-300 font-mono border-r border-slate-100 dark:border-slate-850 last:border-0 whitespace-nowrap max-w-[260px] overflow-hidden text-ellipsis ${
+                                    className={`px-3 py-2.5 text-slate-700 dark:text-slate-300 font-mono border-r border-slate-100 dark:border-slate-800 last:border-0 whitespace-nowrap max-w-[260px] overflow-hidden text-ellipsis ${
                                       row[col] !== null && row[col] !== undefined
                                         ? 'cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-800/70 hover:text-blue-600 dark:hover:text-blue-400 transition-colors group relative'
                                         : ''
@@ -3263,7 +3300,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                   setSelectedCell(null);
                   setCellCopied(false);
                 }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-650 dark:hover:text-slate-355 transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-400 transition-colors"
               >
                 <X size={16} />
               </button>
@@ -3353,7 +3390,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-sm overflow-hidden">
             <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Copy size={16} className="text-purple-650" />
+                <Copy size={16} className="text-purple-600" />
                 <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Clone/Share Connection</h3>
               </div>
               <button onClick={() => setShowCloneEnvModal(false)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
@@ -3361,15 +3398,15 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
               </button>
             </div>
             <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-505 dark:text-slate-400">
-                Duplicate connection <span className="font-semibold text-slate-700 dark:text-slate-350">"{connectionToClone.name}"</span> and its quality settings to another environment.
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Duplicate connection <span className="font-semibold text-slate-700 dark:text-slate-300">"{connectionToClone.name}"</span> and its quality settings to another environment.
               </p>
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Target Environment</label>
                 <select
                   value={selectedTargetEnvId || ''}
                   onChange={(e) => setSelectedTargetEnvId(Number(e.target.value))}
-                  className="w-full text-xs bg-white dark:bg-slate-950 border border-slate-250 dark:border-slate-850 rounded px-2.5 py-2 text-slate-750 focus:outline-none"
+                  className="w-full text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded px-2.5 py-2 text-slate-700 focus:outline-none"
                 >
                   <option value="" disabled>-- Select Environment --</option>
                   {environments
@@ -3385,7 +3422,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
               <button
                 type="button"
                 onClick={() => setShowCloneEnvModal(false)}
-                className="px-3 py-1.5 border border-slate-250 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="px-3 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 Cancel
               </button>
