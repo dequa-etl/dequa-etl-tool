@@ -1,4 +1,6 @@
+import logging
 from typing import Any, Dict, List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -9,6 +11,7 @@ from app.database.session import get_db
 from app.services import bi_validation_service
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 class BIReportConfigCreate(BaseModel):
@@ -221,9 +224,6 @@ def compare_live(
     On-demand live BI dataset vs warehouse dataset comparison.
     Generates instant KPI variance metrics and interactive series chart comparisons.
     """
-    import logging
-    logger = logging.getLogger(__name__)
-
     wh_data = request.warehouse_data
     bi_data = request.bi_data
     metrics = request.metrics_mapping
