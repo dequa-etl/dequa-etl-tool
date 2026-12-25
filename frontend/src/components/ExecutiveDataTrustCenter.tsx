@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  Download, Sparkles, Building2, CheckCircle2,
+  Download, Sparkles, Building2,
   AlertTriangle, ShieldCheck, Activity, Database
 } from 'lucide-react';
 import { toast } from '../utils/toast';
@@ -28,9 +28,7 @@ interface ExecutiveDataTrustCenterProps {
   onNavigateTab?: (tab: string) => void;
 }
 
-export const ExecutiveDataTrustCenter: React.FC<ExecutiveDataTrustCenterProps> = ({
-  onNavigateTab
-}) => {
+export const ExecutiveDataTrustCenter: React.FC<ExecutiveDataTrustCenterProps> = () => {
   const [exportingPdf, setExportingPdf] = useState(false);
 
   const domains: DomainTrustScore[] = [

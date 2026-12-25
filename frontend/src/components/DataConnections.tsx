@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Layers, CheckCircle2, Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText, Maximize2, Minimize2, Eye, ArrowUpDown, RefreshCw } from 'lucide-react';
+import { Database, Plus, Trash2, ShieldAlert, Key, Loader2, Search, X, Check, Activity, Edit3, Copy, Clock, Terminal, Play, LayoutGrid, List, ChevronLeft, ChevronRight, ChevronDown, Upload, FileText, Maximize2, Minimize2, Eye, ArrowUpDown, RefreshCw } from 'lucide-react';
 import { apiService, observabilityIntelligenceService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { toast } from '../utils/toast';

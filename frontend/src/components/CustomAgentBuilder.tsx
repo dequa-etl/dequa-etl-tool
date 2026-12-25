@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Bot, Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List, BookOpen, Lightbulb, Copy, CheckCircle2, Link, ChevronDown as ChevronDownIcon, Rocket, Zap, Database, BarChart2, Shield, GitBranch, Brain, FlaskConical } from 'lucide-react';
+import { Cpu, Sparkles, Plus, Trash2, Edit3, Loader2, X, Check, AlertTriangle, Save, Search, Key, Eye, EyeOff, ShieldCheck, LayoutGrid, List, BookOpen, Lightbulb, Copy, CheckCircle2, Link, ChevronDown as ChevronDownIcon, Rocket, Zap, Database, BarChart2, Shield, GitBranch, Brain, FlaskConical } from 'lucide-react';
 import { apiService, platformService} from '../services/api';
 import { toast } from '../utils/toast';
-import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 export const CustomAgentBuilder: React.FC = () => {
   const [agents, setAgents] = useState<any[]>([]);

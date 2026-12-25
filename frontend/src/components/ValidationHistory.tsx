@@ -1,8 +1,7 @@
 import { TabularDataDiffModal } from './TabularDataDiffModal';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { BarChart3,
-  Search, ArrowLeft, ArrowRight, LayoutGrid, List,
+import {   Search, ArrowLeft, ArrowRight, LayoutGrid, List,
   Download, RefreshCw, AlertTriangle, ArrowUpRight, Eye, ArrowUpDown, ArrowUp, ArrowDown,
   Check, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, X, RotateCcw, Trash2, Clock,
   ShieldAlert, Lock, Globe, Activity, CheckCircle2, AlertOctagon, TrendingUp
@@ -118,7 +117,7 @@ export const ValidationHistory: React.FC<Props> = ({
   // Inspector Drawer State
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [diffModalJobId, setDiffModalJobId] = useState<number | null>(null);
-  const [diffModalPipeline, setDiffModalPipeline] = useState<string>('');
+  const [diffModalPipeline] = useState<string>('');
   const [selectedPipelineName, setSelectedPipelineName] = useState<string>('');
 
   // Follow Job real-time polling

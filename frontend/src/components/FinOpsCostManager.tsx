@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  DollarSign, HardDrive, TrendingUp, AlertTriangle, Zap,
+  DollarSign, HardDrive, AlertTriangle, Zap,
   CheckCircle, Search, RefreshCw, Layers, Sliders, ArrowUpRight,
   ShieldAlert, Sparkles, Copy, Check, BarChart2, PieChart
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
-import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 interface FleetSpendSummary {
   total_monthly_spend_usd: number;

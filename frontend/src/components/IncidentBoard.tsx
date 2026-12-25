@@ -3,8 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
-import { AlertCircle,
-  AlertTriangle, Clock, CheckCircle2, UserPlus, RefreshCw,
+import {   AlertTriangle, Clock, CheckCircle2, UserPlus, RefreshCw,
   ExternalLink, ShieldAlert, Search, AlertOctagon,
   X, Sparkles, Loader2, ShieldCheck,
   CheckSquare, Square, Users, CheckCheck, Archive, ArchiveRestore,
@@ -12,7 +11,6 @@ import { AlertCircle,
   ChevronDown, ChevronUp, User, ArrowUpDown, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { apiService, phase11Service, observabilityIntelligenceService, platformService } from '../services/api';
-import {} from '../utils/deepLink';
 import { toast } from '../utils/toast';
 import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
@@ -102,7 +100,7 @@ export const IncidentBoard: React.FC<IncidentBoardProps> = ({ environment }) => 
   const [searchTerm, setSearchTerm] = usePersistedState<string>('ib_search', '');
   const [selectedSeverity, setSelectedSeverity] = usePersistedState<string>('ib_severity', 'all');
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
-  const [drawerActiveTab, setDrawerActiveTab] = useState<'triage' | 'rca'>('triage');
+  const [drawerActiveTab] = useState<'triage' | 'rca'>('triage');
   const [filterUnassigned, setFilterUnassigned] = useState(false);
 
   // Update state

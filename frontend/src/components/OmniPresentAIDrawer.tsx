@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  X, Send, Bot, Sparkles, Terminal, Copy, Check,
-  ChevronDown, ExternalLink, RefreshCw, Zap,
-  AlertTriangle, ShieldCheck, Database, Layers
+  X, Send, Bot, Sparkles, Copy, Check,
+  ExternalLink, RefreshCw
 } from 'lucide-react';
-import { apiService, apiOrigin } from '../services/api';
+import { apiOrigin } from '../services/api';
 
 interface Message {
   id: string;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { GitBranch, GitFork, AlertOctagon, Sparkles, Layers, ArrowRight, ShieldCheck, Database, BarChart3, HelpCircle } from 'lucide-react';
+import { GitBranch, AlertOctagon, Sparkles, ArrowRight, ShieldCheck } from 'lucide-react';
 import { DataLineage } from './DataLineage';
 import { ColumnLineageBlastRadius } from './ColumnLineageBlastRadius';
 import { trackAnalytics } from '../utils/featureFlags';

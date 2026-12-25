@@ -103,35 +103,6 @@ export function LicenseSettings({ currentUser }: LicenseSettingsProps) {
     }
   }
 
-  // ─── Tier badge ──────────────────────────────────────────────────────────────
-
-  function TierBadge({ tier }: { tier: string }) {
-    const styles: Record<string, string> = {
-      trial:
-        'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-600',
-      team: 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-700',
-      enterprise:
-        'bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-700',
-    };
-    const cls = styles[tier] ?? styles.trial;
-    return (
-      <span
-        className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest ${cls}`}
-      >
-        {tier}
-      </span>
-    );
-  }
-
-  // ─── Expiry color ────────────────────────────────────────────────────────────
-
-  function expiryTextClass(daysRemaining: number | null): string {
-    if (daysRemaining === null) return 'text-slate-500 dark:text-slate-400';
-    if (daysRemaining < 30) return 'text-red-600 dark:text-red-400';
-    if (daysRemaining < 90) return 'text-amber-600 dark:text-amber-400';
-    return 'text-green-600 dark:text-green-400';
-  }
-
   // ─── Render ──────────────────────────────────────────────────────────────────
 
   return (

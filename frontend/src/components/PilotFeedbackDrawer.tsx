@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   MessageSquare, X, Star, Sparkles, Send,
-  ThumbsUp, CheckCircle2, AlertCircle, Laptop
+  CheckCircle2, Laptop
 } from 'lucide-react';
 import { apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Shield, CheckCircle2, Activity, Compass, Database, Bot,
-  ChevronRight, ChevronLeft, X, Sparkles, Check, Play, RefreshCw, Zap
+  ChevronRight, ChevronLeft, X, Sparkles, Check, RefreshCw
 } from 'lucide-react';
 
 interface GuidedDemoTourProps {

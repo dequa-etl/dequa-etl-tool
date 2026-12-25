@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Activity, Server, HardDrive, Cpu, ShieldCheck,
+  Server, HardDrive, Cpu, ShieldCheck,
   Zap
 } from 'lucide-react';
 import {

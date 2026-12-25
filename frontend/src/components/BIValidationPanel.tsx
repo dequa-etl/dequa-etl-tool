@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  BarChart2, CheckCircle2, AlertTriangle, XCircle,
+  BarChart2, CheckCircle2, XCircle,
   RefreshCw, Plus, Play, Database, Layers, Search, Eye, Sliders,
   Check, FileSpreadsheet, Server, X,
   Key, Link2, ShieldCheck, Cpu, ArrowLeft, Download,
@@ -60,7 +60,7 @@ interface BIReportConfig {
 export default function BIValidationPanel() {
   const [viewMode, setViewMode] = useState<'dashboard' | 'configure'>('dashboard');
   const [activeView, setActiveView] = useState<'chart' | 'table'>('chart');
-  const [selectedMetric, setSelectedMetric] = useState<string>('revenue');
+  const [selectedMetric] = useState<string>('revenue');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'mismatch'>('all');

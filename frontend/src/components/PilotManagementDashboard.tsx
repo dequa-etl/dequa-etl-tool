@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Users, Building2, CheckCircle2, Clock, AlertTriangle, ShieldCheck,
-  TrendingUp, Star, ArrowUpRight, Plus, RefreshCw, BookOpen, Filter,
-  Search, ExternalLink, Zap, ChevronRight, X, Sparkles, Database, Layers
+  Users, Building2, CheckCircle2, AlertTriangle, ShieldCheck,
+  TrendingUp, Star, Plus, RefreshCw, BookOpen,
+  Search, X, Sparkles, Database
 } from 'lucide-react';
 import { apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
-import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 interface PilotCustomer {
   id: number;

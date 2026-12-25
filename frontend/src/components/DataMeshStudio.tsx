@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiService } from '../services/api';
 import { StandardKPIGrid, StandardMetricsCard } from './ui';
 import {
-  Network, Layers, CheckCircle2, Users, Activity,
+  Network, Layers, Users,
   Plus, Search, RefreshCw, Gauge, Clock, Database, CheckCircle} from 'lucide-react';
 
 interface Domain {

@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
-import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 const BASE_API_URL = `${apiOrigin}/api/v1`;
 

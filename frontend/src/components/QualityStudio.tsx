@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Layers, Sparkles, Workflow, ListOrdered, Package,
-  FlaskConical, ChevronRight, X, ShieldCheck, ArrowRight
+  FlaskConical, X, ShieldCheck
 } from 'lucide-react';
 import { CopilotPipelineStudio } from './CopilotPipelineStudio';
 import { PipelineWizard } from './PipelineWizard';
@@ -24,8 +24,7 @@ export const QualityStudio: React.FC<QualityStudioProps> = ({
   environment,
   initialMode = 'copilot',
   initialPipelineId,
-  onClose,
-  onNavigateTab
+  onClose
 }) => {
   const [mode, setMode] = useState<'copilot' | 'wizard' | 'canvas'>(initialMode);
   const [showMarketplace, setShowMarketplace] = useState(false);

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
-import { Clock, UserCheck, ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List, Users, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, TrendingUp, TrendingDown, HelpCircle } from 'lucide-react';
+import { ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List, Users, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, HelpCircle } from 'lucide-react';
 import { apiService } from '../services/api';
 import { ConfirmModal } from './ConfirmModal';
 import { StandardKPIGrid, StandardMetricsCard } from './ui';
@@ -1295,7 +1295,7 @@ export const UserManagement: React.FC = () => {
                 {(() => {
                   const maxVisible = 5;
                   let start = Math.max(1, safeSessionPage - Math.floor(maxVisible / 2));
-                  let end = Math.min(sessionTotalPages, start + maxVisible - 1);
+                  const end = Math.min(sessionTotalPages, start + maxVisible - 1);
                   start = Math.max(1, end - maxVisible + 1);
                   const pages: number[] = [];
                   for (let p = start; p <= end; p++) pages.push(p);

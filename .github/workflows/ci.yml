@@ -28,6 +28,10 @@ jobs:
           pip install pytest pytest-asyncio httpx
 
       - name: Run Backend Pytest Suite
+        env:
+          DATABASE_URL: sqlite:///./test_ci.db
+          ENVIRONMENT: test
+          SECRET_KEY: ci-test-secret-key-not-for-production
         run: |
           cd backend
           # pytest.ini testpaths=. collects top-level test_*.py AND tests/ modules

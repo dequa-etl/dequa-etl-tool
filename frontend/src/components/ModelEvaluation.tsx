@@ -1052,21 +1052,4 @@ const CellText: React.FC<{ text: string }> = ({ text }) => (
   <span className="block break-words whitespace-pre-wrap text-[11px] leading-relaxed">{text || '—'}</span>
 );
 
-const MetricCard: React.FC<{
-  icon: React.ReactNode;
-  tint: string;
-  label: string;
-  value: string;
-  sub: string;
-}> = ({ icon, tint, label, value, sub }) => (
-  <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-all flex items-start justify-between gap-2">
-    <div>
-      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{label}</p>
-      <p className="text-xl font-black text-slate-900 dark:text-white mt-1 leading-none">{value}</p>
-      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">{sub}</p>
-    </div>
-    <div className={`h-9 w-9 shrink-0 rounded-xl flex items-center justify-center ${tint}`}>{icon}</div>
-  </div>
-);
-
 export default ModelEvaluation;

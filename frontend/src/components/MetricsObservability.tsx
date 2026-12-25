@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { ShieldCheck,
-  Activity, Clock, TrendingUp, AlertTriangle,
+import {   Activity, Clock, TrendingUp, AlertTriangle,
   Trash2, CheckCircle2, HelpCircle,
-  TrendingDown, RefreshCw, Layers, BadgeDollarSign,
+  RefreshCw, Layers, BadgeDollarSign,
   BrainCircuit, Target, Database, Gauge, Loader2
 } from 'lucide-react';
 import { observabilityIntelligenceService } from '../services/api';
-import { StandardKPIGrid, StandardMetricsCard } from './ui';
+import { StandardMetricsCard } from './ui';
 import { ChevronDown, ChevronLeft, ChevronRight, ArrowUpDown } from 'lucide-react';
 import { toast } from '../utils/toast';
 

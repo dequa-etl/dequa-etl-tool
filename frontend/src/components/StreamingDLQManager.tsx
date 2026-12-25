@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AlertOctagon,
-  Activity, Radio, AlertTriangle, RefreshCw, Play, Trash2,
+import {   Activity, Radio, AlertTriangle, RefreshCw, Play, Trash2,
   CheckCircle, Zap, Server
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
-import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 interface StreamingTopic {
   topic: string;

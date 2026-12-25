@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FileCheck, FileJson, Shield, GitBranch, Sparkles, CheckCircle2, Layers, AlertCircle, RefreshCw } from 'lucide-react';
+import { FileCheck, FileJson, Shield, GitBranch, Sparkles } from 'lucide-react';
 import { DataContractManager } from './DataContractManager';
 import { SchemaRegistryExplorer } from './SchemaRegistryExplorer';
 import { trackAnalytics } from '../utils/featureFlags';

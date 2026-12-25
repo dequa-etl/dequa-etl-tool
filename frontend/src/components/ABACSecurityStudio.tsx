@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Shield, Lock, Eye, Key, CheckCircle, Database } from 'lucide-react';
+import { Shield, Lock, CheckCircle, Database } from 'lucide-react';
 import { apiService } from '../services/api';
-import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 interface ABACPolicy {
   id: string;

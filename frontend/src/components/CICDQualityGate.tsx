@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  GitPullRequest, ShieldAlert, CheckCircle, XCircle,
+  GitPullRequest, ShieldAlert, CheckCircle,
   Copy, Check, RefreshCw, Terminal, Play, FileCode, Code
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
@@ -9,7 +9,7 @@ import { StandardPageHeader } from './ui/StandardPageHeader';
 import { StandardKPIGrid } from './ui/StandardKPIGrid';
 import { StandardMetricsCard } from './ui/StandardMetricsCard';
 import { StandardBadge } from './ui/StandardBadge';
-import { StandardTable, ColumnDef } from './ui/StandardTable';
+import { StandardTable } from './ui/StandardTable';
 
 interface PRRun {
   pr_number: number;

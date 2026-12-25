@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   GitFork, AlertOctagon, Database, Layers, BarChart3, RefreshCw, Send, Copy, Check,
-  Search, Filter, ArrowRight, ShieldAlert, Sparkles, X, ChevronRight, Info, ExternalLink,
-  Download, Eye, CheckCircle2
+  Search, ArrowRight, ShieldAlert, Sparkles, X, Info,
+  Download, CheckCircle2
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
@@ -48,7 +48,6 @@ export const ColumnLineageBlastRadius: React.FC = () => {
   const [copiedAlert, setCopiedAlert] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyImpacted, setOnlyImpacted] = useState(false);
-  const [selectedTier, setSelectedTier] = useState<string>('ALL');
   const [inspectedNode, setInspectedNode] = useState<LineageNode | null>(null);
 
   // ── Fetch Lineage Graph (Nodes & Edges) ──

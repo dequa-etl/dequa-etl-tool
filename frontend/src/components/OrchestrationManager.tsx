@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import {
   GitBranch, Plus, Trash2, Loader2, X, Rocket, PlayCircle,
   History, CheckCircle, AlertTriangle, Clock, CircleDot, Ban,
-  Search, Layers, TrendingUp, Sparkles, ArrowRight,
-  RefreshCw, Check, Eye, Activity, ShieldCheck, Zap
+  Search, Layers, Sparkles, ArrowRight,
+  RefreshCw, Eye, Activity, ShieldCheck, Zap
 } from 'lucide-react';
 import { apiService } from '../services/api';
 import { toast } from '../utils/toast';

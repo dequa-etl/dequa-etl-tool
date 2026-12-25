@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  Database, Zap, Play, Search, Download, Copy, Check, Terminal,
-  History, Bookmark, ChevronRight, ChevronDown, Table2, Trash2,
-  Sparkles, Layers, RefreshCw, AlertTriangle, Cpu, ExternalLink
+  Database, Zap, Play, Download, Copy, Check, Terminal,
+  ChevronRight, ChevronDown, Table2,
+  Sparkles, RefreshCw, AlertTriangle, Cpu
 } from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
@@ -10,14 +10,6 @@ import { trackAnalytics } from '../utils/featureFlags';
 import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
 
 export type SQLEngineMode = 'direct' | 'federated';
-
-interface SavedQuery {
-  id: string;
-  title: string;
-  query: string;
-  mode: SQLEngineMode;
-  connectionId?: number;
-}
 
 interface QueryHistoryItem {
   id: string;
@@ -59,8 +51,7 @@ interface SQLStudioProps {
 
 export const SQLStudio: React.FC<SQLStudioProps> = ({
   currentUser,
-  initialMode = 'direct',
-  onNavigateTab
+  initialMode = 'direct'
 }) => {
   const [mode, setMode] = useState<SQLEngineMode>(initialMode);
   const [connections, setConnections] = useState<any[]>([]);
@@ -69,7 +60,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
   // Schema tree state (Direct mode)
   const [tables, setTables] = useState<string[]>([]);
   const [schemaLoading, setSchemaLoading] = useState(false);
-  const [schemas, setSchemas] = useState<string[]>(['public']);
+  const [, setSchemas] = useState<string[]>(['public']);
   const [selectedSchema, setSelectedSchema] = useState<string>('public');
   const [expandedTables, setExpandedTables] = useState<Record<string, boolean>>({});
   const [tableColumns, setTableColumns] = useState<Record<string, { name: string; type: string }[]>>({});
@@ -102,12 +93,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
   }, [queryResult]);
 
   // Library & History state
-  const [savedQueries, setSavedQueries] = useState<SavedQuery[]>(() => {
-    try {
-      const saved = localStorage.getItem('dequa_sql_saved_queries');
-      return saved ? JSON.parse(saved) : [];
-    } catch { return []; }
-  });
+  // savedQueries retained via localStorage keys in future release
 
   const [history, setHistory] = useState<QueryHistoryItem[]>(() => {
     try {

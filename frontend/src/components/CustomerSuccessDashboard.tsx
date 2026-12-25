@@ -2,8 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   HeartHandshake, Activity, ShieldAlert, AlertTriangle, CheckCircle2,
   TrendingUp, TrendingDown, Users, DollarSign, Sparkles, RefreshCw,
-  Send, ArrowUpRight, Filter, Search, ChevronRight, X, Star,
-  FileText, Zap, BarChart3, Clock, AlertCircle, ShieldCheck, Layers
+  Search, X, Star,
+  Zap, BarChart3, AlertCircle, Layers
 } from 'lucide-react';
 import { apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
@@ -399,7 +399,6 @@ export const CustomerSuccessDashboard: React.FC = () => {
         {accounts.map((account) => {
           const isHealthy = account.health_status === 'HEALTHY';
           const isAttention = account.health_status === 'ATTENTION';
-          const isAtRisk = account.health_status === 'AT_RISK';
 
           return (
             <div

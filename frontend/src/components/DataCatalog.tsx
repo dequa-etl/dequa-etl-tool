@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkles, ShieldAlert,
-  Search, Database, User, Shield, CheckCircle, XCircle, AlertTriangle,
+import {   Search, Database, User, Shield, CheckCircle, XCircle, AlertTriangle,
   Layers, ArrowRight, BookOpen, Activity, Eye, RefreshCw,
   Plus, Pencil, Trash2, X, DollarSign, Users, Box, GitBranch, ChevronDown, ChevronLeft, ChevronRight, ArrowUpDown
 } from 'lucide-react';

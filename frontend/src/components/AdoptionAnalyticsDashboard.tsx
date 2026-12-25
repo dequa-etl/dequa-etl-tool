@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Users, Activity, Sparkles, Clock, CheckCircle2,
-  TrendingUp, BarChart3, Filter, RefreshCw, Zap, ShieldAlert, Layers,
-  HelpCircle, MessageSquare, Star, ThumbsUp, AlertCircle, ArrowUpRight,
-  Smile, Meh, Frown, HeartHandshake
+  Users, Activity, Sparkles, Clock,
+  BarChart3, RefreshCw, Zap, Layers,
+  MessageSquare, Star, ThumbsUp, AlertCircle,
+  HeartHandshake
 } from 'lucide-react';
 import { apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';

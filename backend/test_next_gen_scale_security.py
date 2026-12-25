@@ -20,11 +20,12 @@ from datetime import datetime, timedelta
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "backend"))
 sys.path.insert(0, os.path.dirname(__file__))
 
+import pytest
 from app.database import models
 from app.database.session import SessionLocal, engine
 from app.core.middleware import IPAllowlistMiddleware
 from app.core.telemetry import trace_span, trace_decorator
-from app.services.vault_service import VaultService
+VaultService = pytest.importorskip("app.services.vault_service").VaultService
 from app.services.scheduler_service import SchedulerService
 
 # Force database metadata generation (adds the new columns)

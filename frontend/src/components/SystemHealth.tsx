@@ -520,42 +520,6 @@ export const SystemHealth: React.FC = () => {
 
   const filteredLogs = logFilter === 'all' ? backendLogs : backendLogs.filter(l => l.level === logFilter);
 
-  // ── KPI cards config ──────────────────────────────────────────────────────
-  const kpis = [
-    {
-      label: 'Overall Status',
-      value: overallHealthy ? 'All Systems Go' : 'Degraded',
-      icon: <Activity size={18} />,
-      accent: overallHealthy ? 'border-l-green-500' : 'border-l-red-500',
-      iconBg: overallHealthy ? 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400' : 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400',
-      valueColor: overallHealthy ? 'text-green-700' : 'text-red-700',
-    },
-    {
-      label: 'Services Online',
-      value: `${healthyCount} / ${totalServices}`,
-      icon: <Zap size={18} />,
-      accent: healthyCount === totalServices ? 'border-l-green-500' : 'border-l-amber-500',
-      iconBg: healthyCount === totalServices ? 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400',
-      valueColor: healthyCount === totalServices ? 'text-slate-800 dark:text-slate-200' : 'text-amber-700',
-    },
-    {
-      label: 'Avg Response',
-      value: avgLatency > 0 ? `${Math.round(avgLatency)}ms` : '—',
-      icon: <Activity size={18} />,
-      accent: avgLatency >= thresholds.latencyCrit ? 'border-l-red-500' : avgLatency >= thresholds.latencyWarn ? 'border-l-amber-500' : 'border-l-green-500',
-      iconBg: avgLatency >= thresholds.latencyCrit ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400' : avgLatency >= thresholds.latencyWarn ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400' : 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400',
-      valueColor: 'text-slate-800 dark:text-slate-200',
-    },
-    {
-      label: 'CPU Usage',
-      value: metrics ? `${cpuPct}%` : '—',
-      icon: <Cpu size={18} />,
-      accent: cpuPct >= thresholds.cpuCrit ? 'border-l-red-500' : cpuPct >= thresholds.cpuWarn ? 'border-l-amber-500' : 'border-l-blue-500',
-      iconBg: cpuPct >= thresholds.cpuCrit ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400' : cpuPct >= thresholds.cpuWarn ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400' : 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400',
-      valueColor: 'text-slate-800 dark:text-slate-200',
-    },
-  ];
-
   // ── Service card border colour ────────────────────────────────────────────
   const svcBorderLeft: Record<string, string> = {
     healthy: 'border-l-4 border-l-green-500',

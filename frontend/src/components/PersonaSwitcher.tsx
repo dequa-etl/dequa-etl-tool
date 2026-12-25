@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  UserCheck, Shield, ChevronDown, Check,
+  ChevronDown, Check,
   Wrench, Bug, BarChart3, Activity, Crown
 } from 'lucide-react';
 import { trackAnalytics } from '../utils/featureFlags';

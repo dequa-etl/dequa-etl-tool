@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, Ticket, Sparkles, Send, ShieldCheck, CheckCircle2, Sliders } from 'lucide-react';
+import { Bell, Ticket } from 'lucide-react';
 import { AlertSettings } from './AlertSettings';
 import { TicketIntegrationSettings } from './TicketIntegrationSettings';
 import { trackAnalytics } from '../utils/featureFlags';

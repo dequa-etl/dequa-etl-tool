@@ -6,7 +6,7 @@ import {
 import { toast } from '../utils/toast';
 import { apiOrigin } from '../services/api';
 import { StandardPageHeader } from './ui/StandardPageHeader';
-import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 interface DeveloperPortalProps {
   currentUser?: any;

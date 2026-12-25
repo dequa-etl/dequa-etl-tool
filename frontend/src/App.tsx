@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, lazy, Suspense, useRef } from 'react';
 import {
-  LayoutDashboard, MessageSquare, Database,
+  LayoutDashboard,
   LogOut, Layers, Activity, Search, Menu, X,
   ChevronDown, HelpCircle, BookOpen,
   ChevronLeft, ChevronRight, Settings, Sun, Moon, AlertTriangle, Info,
@@ -48,20 +48,16 @@ const QualityStudio = lazyWithRetry(() => import('./components/QualityStudio').t
 const ExecutiveDataTrustCenter = lazyWithRetry(() => import('./components/ExecutiveDataTrustCenter').then(m => ({ default: m.ExecutiveDataTrustCenter })));
 const UnifiedLineageStudio = lazyWithRetry(() => import('./components/UnifiedLineageStudio').then(m => ({ default: m.UnifiedLineageStudio })));
 const GovernanceContractsStudio = lazyWithRetry(() => import('./components/GovernanceContractsStudio').then(m => ({ default: m.GovernanceContractsStudio })));
-const IntegratedNotificationSettings = lazyWithRetry(() => import('./components/IntegratedNotificationSettings').then(m => ({ default: m.IntegratedNotificationSettings })));
 
 // Tab pages are code-split so the initial bundle only ships the app shell —
 // each page's chunk is downloaded the first time the user opens it.
 const Dashboard = lazyWithRetry(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
 const AIChatPlayground = lazyWithRetry(() => import('./components/AIChatPlayground').then(m => ({ default: m.AIChatPlayground })));
-const PipelineWizard = lazyWithRetry(() => import('./components/PipelineWizard').then(m => ({ default: m.PipelineWizard })));
-const CopilotPipelineStudio = lazyWithRetry(() => import('./components/CopilotPipelineStudio').then(m => ({ default: m.CopilotPipelineStudio })));
 const UserManagement = lazyWithRetry(() => import('./components/UserManagement').then(m => ({ default: m.UserManagement })));
 const DataConnections = lazyWithRetry(() => import('./components/DataConnections').then(m => ({ default: m.DataConnections })));
 const AlertSettings = lazyWithRetry(() => import('./components/AlertSettings').then(m => ({ default: m.AlertSettings })));
 const SystemHealth = lazyWithRetry(() => import('./components/SystemHealth').then(m => ({ default: m.SystemHealth })));
 const LicenseSettings = lazyWithRetry(() => import('./components/LicenseSettings').then(m => ({ default: m.LicenseSettings })));
-const DataLineage = lazyWithRetry(() => import('./components/DataLineage').then(m => ({ default: m.DataLineage })));
 const GlobalSearch = lazyWithRetry(() => import('./components/GlobalSearch').then(m => ({ default: m.GlobalSearch })));
 const OnboardingWizard = lazyWithRetry(() => import('./components/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })));
 const ScheduledReports = lazyWithRetry(() => import('./components/ScheduledReports').then(m => ({ default: m.ScheduledReports })));
@@ -81,14 +77,11 @@ const ValidationMarketplace = lazyWithRetry(() => import('./components/Validatio
 const TrendValidation = lazyWithRetry(() => import('./components/TrendValidation'));
 const MetricsObservability = lazyWithRetry(() => import('./components/MetricsObservability').then(m => ({ default: m.MetricsObservability })));
 const GitOpsPanel = lazyWithRetry(() => import('./components/GitOpsPanel').then(m => ({ default: m.GitOpsPanel })));
-const SqlScratchpad = lazyWithRetry(() => import('./components/SqlScratchpad').then(m => ({ default: m.SqlScratchpad })));
 const SQLStudio = lazyWithRetry(() => import('./components/SQLStudio').then(m => ({ default: m.SQLStudio })));
 const BillingSettings = lazyWithRetry(() => import('./components/BillingSettings').then(m => ({ default: m.BillingSettings })));
 const DeveloperPortal = lazyWithRetry(() => import('./components/DeveloperPortal').then(m => ({ default: m.DeveloperPortal })));
 const BIValidationPanel = lazyWithRetry(() => import('./components/BIValidationPanel'));
 const CDCConnectorManager = lazyWithRetry(() => import('./components/CDCConnectorManager').then(m => ({ default: m.CDCConnectorManager })));
-const SchemaRegistryExplorer = lazyWithRetry(() => import('./components/SchemaRegistryExplorer').then(m => ({ default: m.SchemaRegistryExplorer })));
-const DataContractManager = lazyWithRetry(() => import('./components/DataContractManager').then(m => ({ default: m.DataContractManager })));
 const ReverseEtlManager = lazyWithRetry(() => import('./components/ReverseEtlManager').then(m => ({ default: m.ReverseEtlManager })));
 const OrchestrationManager = lazyWithRetry(() => import('./components/OrchestrationManager').then(m => ({ default: m.OrchestrationManager })));
 const FinOpsCostManager = lazyWithRetry(() => import('./components/FinOpsCostManager').then(m => ({ default: m.FinOpsCostManager })));
@@ -97,15 +90,12 @@ const SyntheticDataStudio = lazyWithRetry(() => import('./components/SyntheticDa
 const PIIGovernanceStudio = lazyWithRetry(() => import('./components/PIIGovernanceStudio').then(m => ({ default: m.PIIGovernanceStudio })));
 const LakehouseInspector = lazyWithRetry(() => import('./components/LakehouseInspector').then(m => ({ default: m.LakehouseInspector })));
 const CICDQualityGate = lazyWithRetry(() => import('./components/CICDQualityGate').then(m => ({ default: m.CICDQualityGate })));
-const ColumnLineageBlastRadius = lazyWithRetry(() => import('./components/ColumnLineageBlastRadius').then(m => ({ default: m.ColumnLineageBlastRadius })));
 const StreamingDLQManager = lazyWithRetry(() => import('./components/StreamingDLQManager').then(m => ({ default: m.StreamingDLQManager })));
 const VectorRAGInspector = lazyWithRetry(() => import('./components/VectorRAGInspector').then(m => ({ default: m.VectorRAGInspector })));
 const AutonomousSelfHealing = lazyWithRetry(() => import('./components/AutonomousSelfHealing').then(m => ({ default: m.AutonomousSelfHealing })));
-const VisualPipelineCanvas = lazyWithRetry(() => import('./components/VisualPipelineCanvas').then(m => ({ default: m.VisualPipelineCanvas })));
 const DataSLAScorecard = lazyWithRetry(() => import('./components/DataSLAScorecard').then(m => ({ default: m.DataSLAScorecard })));
 const ABACSecurityStudio = lazyWithRetry(() => import('./components/ABACSecurityStudio').then(m => ({ default: m.ABACSecurityStudio })));
 const DataMeshStudio = lazyWithRetry(() => import('./components/DataMeshStudio').then(m => ({ default: m.DataMeshStudio })));
-const QueryFederationStudio = lazyWithRetry(() => import('./components/QueryFederationStudio').then(m => ({ default: m.QueryFederationStudio })));
 const AnomalyRCASuite = lazyWithRetry(() => import('./components/AnomalyRCASuite').then(m => ({ default: m.AnomalyRCASuite })));
 
 

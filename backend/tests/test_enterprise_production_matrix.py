@@ -68,7 +68,10 @@ app.database.session.SessionLocal.configure(bind=pg_engine)
 
 from app.database import models
 # Guarantee all tables (including reconciliation_strategies, strategy_events) exist on PostgreSQL
-models.Base.metadata.create_all(bind=pg_engine)
+try:
+    models.Base.metadata.create_all(bind=pg_engine)
+except Exception as _pg_exc:
+    pytest.skip(f"Skipping live PostgreSQL matrix test: {_pg_exc}", allow_module_level=True)
 
 from app.database.session import SessionLocal, engine
 from app.mcp.server import (

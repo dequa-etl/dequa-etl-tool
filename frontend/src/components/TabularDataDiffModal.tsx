@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { X, GitCompare, ExternalLink } from 'lucide-react';
+import { X, GitCompare } from 'lucide-react';
 import { TabularDataDiff } from './TabularDataDiff';
 
 interface TabularDataDiffModalProps {

@@ -3,7 +3,7 @@ import {
   Sparkles, Flame, Download, RefreshCw, Layers, Database, AlertTriangle, CheckCircle, FileJson, FileSpreadsheet} from 'lucide-react';
 import { apiService, apiOrigin } from '../services/api';
 import { toast } from '../utils/toast';
-import { StandardKPIGrid, StandardMetricsCard, StandardTable, ColumnDef } from './ui';
+import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
 interface PresetField {
   name: string;

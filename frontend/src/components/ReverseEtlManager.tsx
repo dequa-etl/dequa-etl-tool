@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { HeartPulse, RefreshCw,
-  ArrowLeftRight, Plus, Trash2, Loader2, X, Play,
+import {   ArrowLeftRight, Plus, Trash2, Loader2, X, Play,
   CheckCircle, AlertTriangle, History, Zap, Clock
 } from 'lucide-react';
 import { apiService } from '../services/api';
