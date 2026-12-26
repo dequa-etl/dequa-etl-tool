@@ -9,5 +9,5 @@ from dequa_sdk.cdc import CdcClient
 from dequa_sdk.reverse_etl import ReverseEtlClient
 from dequa_sdk.ai import AiClient
 
-__version__ = "1.0.1"
+__version__ = "1.0.2"
 __all__ = ["Client", "validate", "ValidationReport", "QuarantineRouter", "CdcClient", "ReverseEtlClient", "AiClient"]

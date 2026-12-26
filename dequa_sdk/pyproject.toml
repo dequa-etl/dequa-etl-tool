@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dequa-sdk"
-version = "1.0.1"
+version = "1.0.2"
 description = "Native Python SDK & Integrations for Dequa ETL Data Quality Engine"
 readme = "README.md"
 authors = [{ name = "Dequa ETL Team", email = "support@dequa-etl.io" }]
@@ -45,5 +45,7 @@ package-dir = {"dequa_sdk" = "."}
 
 [project.urls]
 "Homepage" = "https://github.com/dequa-etl/dequa-etl-tool"
+"Source" = "https://github.com/dequa-etl/dequa-etl-tool"
 "Bug Tracker" = "https://github.com/dequa-etl/dequa-etl-tool/issues"
 "Documentation" = "https://github.com/dequa-etl/dequa-etl-tool#readme"
+"Changelog" = "https://github.com/dequa-etl/dequa-etl-tool/blob/main/CHANGELOG.md"
