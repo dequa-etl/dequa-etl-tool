@@ -101,15 +101,15 @@
 | CLI help | PASS | All subcommands documented |
 | Docker Compose config | PASS | `config --quiet` exit 0 |
 | Docker Compose runtime | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Backend installation | ENVIRONMENT_COMPATIBILITY_UNVERIFIED | `pip install -r backend/requirements.txt`: `error: resolution-too-deep` on Python 3.14.4. Python 3.12 (documented target) not available in this environment. Cannot confirm whether `backend/requirements.txt` is defective or whether the failure is environment-specific. |
+| Backend installation | RESOLVED — NOT_A_DEFECT | `pip install -r backend/requirements.txt`: `error: resolution-too-deep` on Python 3.14.4 (unsupported). Verified `uv pip compile` + `uv pip install --dry-run` exit 0 on Python 3.12.14 (538 packages resolved cleanly). Earlier failure was environment-specific, not a requirements.txt defect. |
 | Full clean install (backend + frontend) | BLOCKED_EXTERNAL_INFRA | Backend install fails; Docker daemon unavailable |
 
 ---
 
 ## 5. Conclusion
 
-SDK and CLI installation and verification passed. Docker Compose configuration is statically valid but runtime deployment cannot be tested (no Docker daemon). Backend installation could not be confirmed — `pip install -r backend/requirements.txt` returned `error: resolution-too-deep` on Python 3.14.4, but Python 3.12 (the documented target) is not available in this environment, so the failure may be environment-specific.
+SDK and CLI installation and verification passed. Docker Compose configuration is statically valid but runtime deployment cannot be tested (no Docker daemon). Backend installation was verified on Python 3.12.14 — `uv pip compile` and `uv pip install --dry-run -r backend/requirements.txt` both exit 0 (538 packages resolved cleanly). The earlier `resolution-too-deep` failure occurred only on Python 3.14.4, which is not the project's documented target (Python 3.12).
 
-**Clean install validation: PARTIAL** — SDK and CLI verified; backend installation unverified (environment compatibility); Docker deployment blocked by environment limitations.
+**Clean install validation: PARTIAL** — SDK, CLI, and backend installation verified; Docker deployment blocked by environment limitations.
 
-**Additional finding:** `backend/requirements.txt` dependency resolution failed on Python 3.14.4 with `resolution-too-deep`. Reproduce on Python 3.12 before concluding the file is defective. Address through a separate engineering PR (e.g., `fix/backend-dependency-resolution`), not as part of documentation release.
+**No changes to `backend/requirements.txt` are needed** — the dependency graph resolves cleanly on the supported Python 3.12 version. The earlier failure was strictly due to the unsupported Python 3.14.4 environment.

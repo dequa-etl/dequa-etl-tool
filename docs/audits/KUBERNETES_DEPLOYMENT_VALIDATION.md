@@ -136,15 +136,15 @@
 | `templates/deployment-backend.yaml`: Deployment + Service using Helm templates | PASS |
 | `templates/deployment-frontend.yaml`: Deployment + Service using Helm templates | PASS |
 
-## 3. Issues Requiring Investigation
+## 3. Issues — Remediated (on fix/helm-environment-configuration @ 73dd5fc)
 
-| # | Severity | File | Issue | Classification | Required Investigation |
-|---|----------|------|-------|----------------|----------------------|
-| K-1 | Medium | `k8s/helm/dequa/values.yaml:31`, `templates/deployment-backend.yaml:24-34` | `DATABASE_URL` contains `$(DB_USER):$(DB_PASSWORD)` | **CONFIRMED_DEFECT** | `templates/deployment-backend.yaml` emits only 5 env vars (`ENVIRONMENT`, `SEED_DEV_DATA`, `USE_CELERY`, `REDIS_URL`, `DATABASE_URL`) with no `envFrom:` — `DB_USER` and `DB_PASSWORD` are never defined, so Kubernetes leaves `$(DB_USER):$(DB_PASSWORD)` unexpanded. Fix in a separate infra PR. |
-| K-2 | Medium | `k8s/helm/dequa/values.yaml:30`, `Chart.yaml` | `REDIS_URL: "redis://dequa-redis-master:6379/0"` and `dequa-postgres:5432/dequa` | **CONFIRMED_DEFECT** | `Chart.yaml` has no `dependencies:` block and `templates/` contains only backend and frontend manifests; neither `dequa-redis-master` nor `dequa-postgres` is provisioned by this chart. Add subchart dependencies or document external service prerequisites in a separate infra PR. |
-| K-3 | Low | `k8s/kustomization.yaml` | References `ollama.yaml` and `airflow.yaml` which deploy optional components | INFO | Optional components increase resource requirements but do not prevent deployment. |
+| # | Severity | File | Issue | Classification | Remediation |
+|---|----------|------|-------|----------------|-------------|
+| K-1 | Medium | `k8s/helm/dequa/templates/deployment-backend.yaml` | `DATABASE_URL` contains `$(DB_USER):$(DB_PASSWORD)` but vars were undefined | FIXED (pending helm template verification) | Added `DB_USER` (configMapKeyRef from `dequa-config`/`DATABASE_USER`) and `DB_PASSWORD` (secretKeyRef from `dequa-secrets`/`DATABASE_PASSWORD`) to backend container env, matching the pattern in `k8s/backend.yaml`. Now `$(DB_USER):$(DB_PASSWORD)` expands correctly per K8s env var rules. |
+| K-2 | Medium | `k8s/helm/dequa/Chart.yaml`, `k8s/helm/dequa/values.yaml` | `Chart.yaml` had no `dependencies:` block; `redis:`/`postgresql:` sections in `values.yaml` anticipated Bitnami subcharts that were never added | FIXED (pending helm lint/template verification) | Added Bitnami PostgreSQL (`12.x.x`) and Redis (`17.x.x`) as subchart dependencies with `condition: postgresql.enabled` / `condition: redis.enabled`, matching the Bitnami-style values structure already present. |
+| K-3 | Low | `k8s/kustomization.yaml` | References `ollama.yaml` and `airflow.yaml` optional components | INFO | Optional components increase resource requirements but do not prevent deployment. |
 | K-4 | Low | `k8s/backend.yaml:51` | initContainer references `postgres-service.dequa.svc.cluster.local` | VERIFIED_CORRECT | Confirmed correct — kustomization deploys in `dequa` namespace and `postgres-service` exists in that namespace. |
-| K-5 | Info | `k8s/helm/dequa/` | Only backend and frontend templates exist; no postgres, redis, ingress, or ollama templates | INFO | Helm chart is incomplete compared to raw manifests. Consider adding missing templates or documenting the gap. |
+| K-5 | Info | `k8s/helm/dequa/` | Only backend and frontend templates existed; no postgres, redis, ingress, or ollama templates | PARTIALLY_ADDRESSED | PostgreSQL and Redis subcharts added via dependencies. Helm chart still lacks native templates for these (relying on subcharts instead). |
 
 ## 4. Security Review
 
@@ -193,4 +193,4 @@ No resources were created. No cleanup required.
 | Health probes configured | PASS |
 | Runtime cluster deployment | BLOCKED_EXTERNAL_INFRA |
 
-**Overall:** All static Kubernetes and Helm manifests are structurally valid. Runtime deployment validation cannot be performed due to unavailable kubectl/helm and no cluster access (BLOCKED_EXTERNAL_INFRA). Two issues (K-1, K-2) require investigation through Helm template rendering — do not change configuration based solely on static inspection.
+**Overall:** All static Kubernetes and Helm manifests are structurally valid. K-1 and K-2 have been remediated on branch `fix/helm-environment-configuration` (@ 73dd5fc) — pending `helm lint` and `helm template` verification (helm not installed locally). Runtime cluster deployment cannot be performed due to unavailable kubectl/helm and no cluster access (BLOCKED_EXTERNAL_INFRA).
