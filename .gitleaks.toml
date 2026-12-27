@@ -1,0 +1,23 @@
+# Gitleaks configuration for Dequa ETL.
+# Extends all built-in rules and narrowly allowlists only known git-commit-SHA
+# false positives so squash merges never re-trigger the same audit header match.
+# Do NOT disable --exit-code 1 or broadly ignore sourcegraph-access-token.
+
+title = "Dequa ETL Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Ignore Gitleaks' own ignore file so comments/fingerprints never self-flag"
+paths = [
+  '''^\.gitleaksignore$''',
+]
+
+[[allowlists]]
+description = "Ignore 40-char git commit SHAs in Markdown audit HEAD headers and HTML git-hash meta tags"
+regexTarget = "line"
+regexes = [
+  '''\*\*HEAD:\*\*\s+`?[0-9a-f]{40}`?''',
+  '''<meta\s+name="[^"]*git-hash"[^>]*content="[0-9a-f]{40}"''',
+]
