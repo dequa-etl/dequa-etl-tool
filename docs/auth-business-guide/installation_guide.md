@@ -177,7 +177,7 @@ With `SEED_DEV_DATA=false` (as configured in Step 1), the container starts with 
 3. Complete the wizard's steps:
    * **Database health check** — confirms the backend can reach PostgreSQL.
    * **Organization & admin account** — create your company tenant and the first Super Admin account (you choose the email and password; there is no default credential to change afterward).
-   * **License activation** — enter the License Key provided with your purchase (Team or Enterprise tier). See the [Software License Agreement](../legal/SOFTWARE_LICENSE_AGREEMENT.md) for the terms governing this key. If skipped, the tenant starts on a time-limited trial tier.
+   * **License activation** — enter the License Key provided with your purchase (Team or Enterprise tier). If skipped, the tenant starts on a time-limited trial tier.
    * **Email/SMTP test** — verify outbound email works for alerts and invitations.
 4. Once the wizard completes, you're redirected to login with the admin account you just created. From there, invite your team members.
 

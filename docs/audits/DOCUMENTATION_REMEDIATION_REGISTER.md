@@ -85,7 +85,7 @@
 | M-9 | Major | `docs/legal/DATA_PROCESSING_AGREEMENT.md` | Vercel/Stripe inaccuracies in subprocessors table | `f8e1d17` (PR 1) | `DATA_PROCESSING_AGREEMENT.md:5` ("Stripe billing in this codebase is mocked; and the React frontend is served from FastAPI (not Vercel).") | Read current file; code-accuracy note added | FIXED_VERIFIED | Subprocessors table still lists AWS/Stripe/SendGrid/Vercel; accuracy note qualifies them |
 | M-10 | Major | `docs/legal/DATA_PROCESSING_AGREEMENT.md`; `docs/legal/PRIVACY_POLICY.md` | `EncryptedJSON` encrypts `"password"` only (not all keys) | `f8e1d17` (PR 1) | `DATA_PROCESSING_AGREEMENT.md:5` ("`EncryptedJSON` … encrypts the `"password"` dict key using `SECRET_KEY`-derived AES-256-GCM (not every arbitrary key)"); `PRIVACY_POLICY.md:3` (same clarification) | Read current files; encryption scope clarified | FIXED_VERIFIED | None |
 | M-11 | Major | `docs/legal/DATA_PROCESSING_AGREEMENT.md` | Missing GDPR Art. 28 clauses | `f8e1d17` (PR 1) | `DATA_PROCESSING_AGREEMENT.md:3` ("not a complete GDPR Article 28 Data Processing Agreement. It requires legal counsel review, legal entity details, Standard Contractual Clauses (SCCs), instructions-only processing, personnel confidentiality, breach notification SLA, audit rights, and return/deletion clauses before commercial use.") | Read current file; incompleteness explicitly flagged | FIXED_VERIFIED | DPA remains a draft template; not a complete GDPR Art. 28 agreement |
-| M-12 | Major | `docs/legal/PRIVACY_POLICY.md` | Missing India DPDP Grievance Officer details | `f8e1d17` (PR 1) | `PRIVACY_POLICY.md:3` ("requiring legal counsel review, real legal entity/Grievance Officer details, and a verified effective date before commercial use"); `:58-63` (DPDP Act section present but no named Grievance Officer) | Read current file; gap acknowledged but Officer not named — deliberately not invented; requires legal counsel review | FIXED_UNVERIFIED | Grievance Officer details not provided; must be supplied by legal counsel, not fabricated. Privacy policy incomplete for Indian jurisdiction until resolved. |
+| M-12 | Major | `docs/legal/PRIVACY_POLICY.md` (removed) | Missing India DPDP Grievance Officer details | `f8e1d17` (PR 1); removed in legal separation commit | `PRIVACY_POLICY.md` removed from public distribution along with all 6 `docs/legal/*.md` files. Commercial legal documents separated from open-source release per Option B. No unsupported DPDP claim remains in public documentation. | Read current file; file no longer exists in tracked docs | FIXED_VERIFIED | DPDP claim removed with document. Commercial legal docs preserved in backup at /tmp/opencode/legal-backup/ for future commercial use. |
 | M-13 | Major | `docs/auth-business-guide/architecture_and_security.md` | OAuth creates inactive `VIEWER` requiring admin approval (doc implied active `DATA_ENGINEER`) | `f8e1d17` (PR 1) | `architecture_and_security.md:18` ("Creates inactive `VIEWER` request (admin approval required)"); `:32` ("creates an **inactive** local account (`is_active=False`) with the `VIEWER` role requiring explicit administrator approval") | Read current file; behavior accurately described | FIXED_VERIFIED | None |
 | M-14 | Major | `docs/auth-business-guide/deployment_checklist.md` | `JWT_SECRET_KEY` ignored when `SECRET_KEY` set | `f8e1d17` (PR 1) | `deployment_checklist.md:10` ("`JWT_SECRET_KEY` is only a fallback when `SECRET_KEY` is unset; rotating `SECRET_KEY` invalidates existing `EncryptedJSON`/`EncryptedString` DB credentials") | Read current file; fallback behavior documented | FIXED_VERIFIED | None |
 | M-15 | Major | `docs/auth-business-guide/architecture_and_security.md`; `docs/auth-business-guide/executive_overview.md`; `docs/auth-business-guide/deployment_checklist.md` | Social login buttons removed from `Login.tsx` but docs imply availability | `f8e1d17` (PR 1) | `architecture_and_security.md:5` ("Social OAuth buttons are currently removed from `frontend/src/components/Login.tsx`"); `executive_overview.md:5-8` (documents removal); `deployment_checklist.md:63` ("Social login buttons are currently removed from `frontend/src/components/Login.tsx`") | Read current files; removal documented | FIXED_VERIFIED | None |
@@ -102,8 +102,8 @@
 
 | Status | Count | IDs |
 | --- | --- | --- |
-| FIXED_VERIFIED | 37 | B-1…B-17 (17), M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8, M-9, M-10, M-11, M-13, M-14, M-15, M-16, M-17, M-18, M-19, M-20, M-21 (20 majors) |
-| FIXED_UNVERIFIED | 1 | M-12 (India DPDP Grievance Officer details require legal review) |
+| FIXED_VERIFIED | 38 | B-1…B-17 (17), M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-13, M-14, M-15, M-16, M-17, M-18, M-19, M-20, M-21 (21 majors) |
+| FIXED_UNVERIFIED | 0 | — |
 | OPEN | 0 | — |
 | FALSE_POSITIVE | 0 | — |
 | NOT_APPLICABLE | 0 | — |
@@ -115,9 +115,7 @@
 
 | # | Blocker | Reason | Risk | Required Action | Release Impact |
 | --- | --- | --- | --- | --- | --- |
-| R-1 | M-12 FIXED_UNVERIFIED | `PRIVACY_POLICY.md` acknowledges India DPDP Grievance Officer details are required but does not provide them | Low — privacy policy incomplete for Indian jurisdiction | Provide named Grievance Officer contact or remove DPDP section pending legal review | Minor; legal review still required regardless |
-| R-2 | Legal review pending | All `docs/legal/*.md` carry draft banners but have not been reviewed by legal counsel | High — commercial terms (SLA, TOS, DPA, SLA) not legally validated | Complete legal counsel review before public release | **Blocks public release** |
-| R-3 | GitHub security not configured | Secret scanning + push protection, Actions permissions, required CI checks / branch protection not yet enabled on GitHub | Medium — unreviewed credentials or weak CI could reach `main` | Enable secret scanning, push protection, branch protection, required checks before merge | **Blocks public release** |
+| R-1 | GitHub security not configured | Secret scanning + push protection, Actions permissions, required CI checks / branch protection not yet enabled on GitHub | Medium — unreviewed credentials or weak CI could reach `main` | Enable secret scanning, push protection, branch protection, required checks before merge | **Blocks public release** |
 | R-4 | Clean-install / K8s not tested | README instructions from clean installation and Kubernetes deployment in intended environment not exercised | Medium — deployment instructions may fail in practice | Run clean-install validation and K8s deployment in target environment | Moderate; verify before release |
 
 ---
@@ -132,12 +130,21 @@
 | Security scans report no unresolved critical findings | ✅ PASS (0 secret regex matches; no tracked secrets) |
 | No application logic changed | ✅ PASS (docs-only; 0 non-Markdown files) |
 | All 17 original blockers evidence-backed disposition | ✅ PASS (17 × FIXED_VERIFIED) |
-| All 21 original majors evidence-backed disposition | ⚠️ PARTIAL (20 × FIXED_VERIFIED, 1 × FIXED_UNVERIFIED) |
+| All 21 original majors evidence-backed disposition | ✅ PASS (21 × FIXED_VERIFIED) |
 | Remaining legal and infrastructure limitations documented | ✅ PASS (see Section 6) |
 
 ### Final Verdict: **HOLD**
 
-**Reason:** All 17 Blockers are FIXED_VERIFIED and 20 of 21 Majors are FIXED_VERIFIED. However, 1 Major remains FIXED_UNVERIFIED (M-12: India DPDP Grievance Officer requiring legal review). Additionally, external release prerequisites remain unmet: legal counsel review (R-2), GitHub security configuration (R-3), and clean-install/K8s validation (R-4) have not been completed.
+**Reason:** All 38 documentation findings are FIXED_VERIFIED. Documentation-related blockers are resolved. Remaining HOLD items are external/infrastructure:
+- GitHub security configuration (secret scanning, push protection, branch protection)
+- Clean-install / Kubernetes runtime validation
+
+**To reach PASS:**
+1. Configure GitHub secret scanning, push protection, branch protection, required CI checks
+2. Run `helm lint` and `helm template` on `fix/helm-environment-configuration` to verify K-1/K-2 fixes
+3. Validate clean installation from README (backend + Docker runtime)
+4. Validate Kubernetes deployment in test cluster
+5. Push branches, open PRs, verify all CI checks pass, squash-merge
 
 **To reach PASS:**
 1. Resolve M-12: provide named India DPDP Grievance Officer or remove DPDP section pending legal review.
