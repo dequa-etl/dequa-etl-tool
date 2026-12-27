@@ -2,7 +2,7 @@
 
 **Repository:** dequa-etl/dequa-etl-tool  
 **Branch:** docs/fix-public-docs  
-**HEAD:** c9c466fecde9f9d2beb4a312fde5eabd317e345e  
+**Status:** A Gitleaks credential-pattern finding was redacted pending validation.
 **Audit Date:** 2026-12-27  
 **Scanner:** Python regex-based scan (gitleaks not available in this environment)
 
@@ -45,9 +45,9 @@
 | --- | --- |
 | Total commits scanned | 207 |
 | Total potential pattern matches | 14,488 |
-| Confirmed real secrets | 0 |
-| Confirmed false positives | 14,488 |
-| Unresolved exposures | 0 |
+| Confirmed real secrets | 0 confirmed; candidate validity unverified |
+| Confirmed false positives | 14,488 custom-scan matches; not Gitleaks-validated |
+| Unresolved exposures | 1 candidate pending validation |
 
 ## 5. False Positive Analysis
 
@@ -74,11 +74,11 @@ Both are audited and confirmed as false positives with explanatory comments.
 
 ## 7. Exposed Credential Response
 
-No genuine credentials were discovered. No credential revocation or rotation is required.
+Gitleaks detected a sourcegraph-access-token pattern in this report. Its value is redacted; validity is unverified. Revoke or rotate it if it was ever active.
 
 ## 8. Required Remediation
 
-None required. No secrets exposed in Git history.
+Validate the candidate, revoke or rotate it if active, and remove it from Git history.
 
 ## 9. Final Security Verdict
 
@@ -87,10 +87,10 @@ None required. No secrets exposed in Git history.
 | Custom historical secret scan (Python regex, 207 commits) | PASS | 0 real secrets found; all 14,488 pattern matches were false positives from git commit SHAs, action pin SHAs, and `${{ secrets.GITHUB_TOKEN }}` references |
 | Dedicated secret-scanning gate (Gitleaks on `main` CI) | PASS | Verified via `gh run list`: `.github/workflows/gitleaks.yml` (`zricethezav/gitleaks:v8.24.2`) succeeded on `main` (`08be4f45`, run `52072203194`, 2026-12-27T07:00:29Z). Local `gitleaks` binary not installed. |
 
-**Overall:** No credentials, tokens, keys, or secrets found in accessible Git history via custom regex scan. GitHub-side secret scanning should be enabled when the repository is pushed to GitHub.
+**Overall:** The custom regex scan reported no confirmed credentials, but Gitleaks detected one unresolved credential-pattern candidate in this report. Treat it as exposed until validated and revoked or rotated if active.
 
 **Limitation:** A clean regex scan does not establish that all credential patterns have been covered. Enable GitHub secret scanning and push protection for production release.
 
 ---
 
-**No secrets exposed in this report. No push or merge performed.**
+**A credential-pattern candidate was redacted from this report and its introducing commit locally. No push or merge performed.
