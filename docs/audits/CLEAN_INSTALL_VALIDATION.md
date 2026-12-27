@@ -58,7 +58,7 @@
 
 | Command | Expected | Actual | Exit Code | Status |
 | --- | --- | --- | --- | --- |
-| `./backend-venv/bin/pip install -r backend/requirements.txt` | Successful install | Still running (background process) | — | ⏳ IN_PROGRESS |
+| `./backend-venv/bin/pip install -r backend/requirements.txt` | Successful install | `error: resolution-too-deep` — Pip cannot resolve the current dependencies as the dependency graph is too complex | — | ❌ FAIL (pre-existing dependency issue) |
 
 ### Test 6: Docker Compose Deployment
 
@@ -78,7 +78,15 @@
 
 ## 3. Failure Testing
 
-Not yet executed — backend installation not complete and Docker daemon unavailable.
+### Failure Test 1: Backend dependency resolution
+
+| Test | Command | Result | Evidence |
+| --- | --- | --- | --- |
+| Backend requirements install | `./backend-venv/bin/pip install -r backend/requirements.txt` | ❌ FAIL | `error: resolution-too-deep` — Pip cannot resolve the current dependencies as the dependency graph is too complex for pip to solve efficiently |
+
+**Root cause:** The `backend/requirements.txt` dependency graph is too complex for pip's resolver on Python 3.14.4. This is a pre-existing repository issue unrelated to documentation changes.
+
+**Recommendation:** Add lower version bounds to constrain dependencies (per pip's hint), or pin specific versions to reduce resolver complexity.
 
 ---
 
@@ -92,13 +100,15 @@ Not yet executed — backend installation not complete and Docker daemon unavail
 | CLI help | PASS | All subcommands documented |
 | Docker Compose config | PASS | `config --quiet` exit 0 |
 | Docker Compose runtime | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Backend installation | IN_PROGRESS | pip install running in background |
-| Full clean install (backend + frontend) | BLOCKED_EXTERNAL_INFRA | Docker daemon not available; backend install pending |
+| Backend installation | FAIL | `pip install -r backend/requirements.txt`: `error: resolution-too-deep` — dependency graph too complex on Python 3.14.4 |
+| Full clean install (backend + frontend) | BLOCKED_EXTERNAL_INFRA | Backend install fails; Docker daemon unavailable |
 
 ---
 
 ## 5. Conclusion
 
-SDK and CLI installation and verification passed. Docker Compose configuration is statically valid but runtime deployment cannot be tested (no Docker daemon). Backend installation is still in progress.
+SDK and CLI installation and verification passed. Docker Compose configuration is statically valid but runtime deployment cannot be tested (no Docker daemon). Backend installation FAILS due to a pre-existing dependency resolution issue (`resolution-too-deep`) in `backend/requirements.txt` on Python 3.14.4.
 
-**Clean install validation: PARTIAL** — SDK and CLI verified; backend and Docker deployment blocked by environment limitations.
+**Clean install validation: PARTIAL** — SDK and CLI verified; backend installation fails due to dependency resolution; Docker deployment blocked by environment limitations.
+
+**Additional finding:** `backend/requirements.txt` dependency graph is too complex for pip's resolver on Python 3.14.4. This should be addressed in a separate engineering PR (add lower version bounds or pin versions).

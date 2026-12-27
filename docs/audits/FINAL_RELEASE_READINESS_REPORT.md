@@ -103,8 +103,8 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 | CLI help (`dequa --help`) | PASS | All subcommands match README |
 | Docker Compose config (`config --quiet`) | PASS | Exit 0, services: postgres, redis, fastapi-backend |
 | Docker Compose runtime | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Backend requirements install | IN_PROGRESS | pip install running in background |
-| Full clean install | PARTIAL | SDK/CLI verified; backend/Docker blocked |
+| Backend requirements install | FAIL | `pip install -r backend/requirements.txt`: `error: resolution-too-deep` on Python 3.14.4 |
+| Full clean install | PARTIAL | SDK/CLI verified; backend install fails; Docker blocked |
 
 **Report:** `docs/audits/CLEAN_INSTALL_VALIDATION.md`
 
@@ -165,6 +165,7 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 | K-1 | Medium | `k8s/helm/dequa/values.yaml:31` | `DATABASE_URL` uses `$(DB_USER):$(DB_PASSWORD)` shell expansion — doesn't work in K8s env vars |
 | K-2 | Medium | `k8s/helm/dequa/values.yaml:30` | `REDIS_URL` references `dequa-redis-master` — potential service name mismatch |
 | M-12 | Major | `docs/legal/PRIVACY_POLICY.md` | India DPDP Grievance Officer details not provided |
+| BE-1 | Medium | `backend/requirements.txt` | Dependency graph too complex for pip resolver on Python 3.14.4 (`resolution-too-deep`) |
 
 ## 11. External Blockers
 
@@ -173,7 +174,8 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 | R-1 | M-12 — India DPDP Grievance Officer | BLOCKED_EXTERNAL_LEGAL_REVIEW | Qualified Indian legal counsel must name officer or approve removal |
 | R-2 | Legal review of `docs/legal/*.md` | BLOCKED_EXTERNAL_LEGAL_REVIEW | All 6 legal documents need counsel approval |
 | R-3 | GitHub security configuration | BLOCKED_EXTERNAL_GITHUB_ADMIN | Enable secret scanning, push protection, branch protection, required CI checks |
-| R-4 | Clean-install / K8s runtime validation | BLOCKED_EXTERNAL_INFRA | Docker daemon, kubectl/helm, cluster access needed |
+| R-4 | Clean-install runtime validation | BLOCKED_EXTERNAL_INFRA | Backend dependency resolution (`resolution-too-deep`); Docker daemon not available |
+| R-5 | Kubernetes cluster deployment | BLOCKED_EXTERNAL_INFRA | kubectl/helm + cluster access needed |
 
 ## 12. Required Human Approvals
 
@@ -195,6 +197,7 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 | DPDP Grievance Officer not named | Medium | Pending legal counsel |
 | Helm `DATABASE_URL` shell expansion | Medium | Needs config review |
 | Redis service name mismatch | Medium | Needs config review |
+| Backend dependency resolution failure | Medium | `requirements.txt` too complex for pip on Python 3.14.4 |
 | Trivy scans non-blocking (`exit-code: '0'`) | Low | CI config issue |
 
 ## 14. Final Release Decision
