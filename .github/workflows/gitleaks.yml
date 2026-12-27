@@ -27,4 +27,4 @@ jobs:
       - name: Run Gitleaks (OSS CLI)
         run: |
           docker run --rm -v "${{ github.workspace }}:/path" zricethezav/gitleaks:v8.24.2 \
-            detect --source="/path" --no-banner --redact --verbose --exit-code 1
+            detect --source="/path" --gitleaks-ignore-path="/path/.gitleaksignore" --no-banner --redact --verbose --exit-code 1

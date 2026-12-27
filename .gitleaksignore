@@ -1,0 +1,5 @@
+# Audited historical false positives (zero real credentials in git history).
+# 1. HTML <meta name="...-git-hash"> hex commit hash matched sourcegraph-access-token.
+ed86670ea98044bd270e411929dd7693f4ef026e:docs/Dequa ETL — Feature Roadmap.html:sourcegraph-access-token:3
+# 2. GCS service_account JSON form input placeholder ("project_id": "my-project").
+ed86670ea98044bd270e411929dd7693f4ef026e:frontend/src/components/DataConnections.tsx:private-key:2562
