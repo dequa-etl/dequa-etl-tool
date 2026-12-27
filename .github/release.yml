@@ -1,0 +1,37 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+      - dependabot[bot]
+
+  categories:
+    - title: "Breaking Changes"
+      labels:
+        - breaking
+    - title: "Features"
+      labels:
+        - enhancement
+        - feature
+    - title: "Bug Fixes"
+      labels:
+        - bug
+        - fix
+    - title: "Security"
+      labels:
+        - security
+    - title: "Documentation"
+      labels:
+        - area:docs
+        - documentation
+    - title: "CI / Infrastructure"
+      labels:
+        - area:ci
+        - area:k8s-infra
+    - title: "SDK & CLI"
+      labels:
+        - area:sdk
+    - title: "Other Changes"
+      labels:
+        - "*"

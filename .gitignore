@@ -32,8 +32,19 @@ backend/gitops_pipelines/
 
 # Agent harnesses & multi-agent scratch
 .agents/
+.claude/
+.cursor/
+.vscode/
 .kilo/
 .opencode/
+
+# Python packaging & static analysis caches
+*.egg-info/
+dist/
+build/
+.ruff_cache/
+.mypy_cache/
+.coverage
 
 # Kubernetes secrets (copy from k8s/secrets.example.yaml — never commit)
 k8s/secrets.yaml

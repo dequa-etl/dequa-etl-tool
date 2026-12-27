@@ -83,5 +83,5 @@ npm run dev
 
 ## 💬 Community & Questions
 
-- **Issues**: Report bugs or suggest features on [GitHub Issues](https://github.com/MohanRajV97/Dequa-ETL-Tool/issues).
-- **Discussions**: Share ideas on [GitHub Discussions](https://github.com/MohanRajV97/Dequa-ETL-Tool/discussions).
+- **Issues**: Report bugs or suggest features on [GitHub Issues](https://github.com/dequa-etl/dequa-etl-tool/issues).
+- **Discussions**: Share ideas on [GitHub Discussions](https://github.com/dequa-etl/dequa-etl-tool/discussions).
