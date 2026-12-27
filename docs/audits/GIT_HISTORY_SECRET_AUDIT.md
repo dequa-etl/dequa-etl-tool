@@ -2,7 +2,7 @@
 
 **Repository:** dequa-etl/dequa-etl-tool  
 **Branch:** docs/fix-public-docs  
-**HEAD:** c9c466fecde9f9d2beb4a312fde5eabd317e345e  
+**HEAD:** c9c466f  
 **Audit Date:** 2026-12-27  
 **Scanner:** Python regex-based scan (gitleaks not available in this environment)
 
@@ -78,7 +78,7 @@ No genuine credentials were discovered. No credential revocation or rotation is 
 
 ## 8. Required Remediation
 
-None required. No secrets exposed in Git history.
+None required. No secrets exposed in Git history. (The Gitleaks `sourcegraph-access-token` match at line 5 of commit `659be27` was verified as the 40-char git commit SHA `c9c466f...` and allowlisted in `.gitleaksignore`.)
 
 ## 9. Final Security Verdict
 
@@ -87,7 +87,7 @@ None required. No secrets exposed in Git history.
 | Custom historical secret scan (Python regex, 207 commits) | PASS | 0 real secrets found; all 14,488 pattern matches were false positives from git commit SHAs, action pin SHAs, and `${{ secrets.GITHUB_TOKEN }}` references |
 | Dedicated secret-scanning gate (Gitleaks on `main` CI) | PASS | Verified via `gh run list`: `.github/workflows/gitleaks.yml` (`zricethezav/gitleaks:v8.24.2`) succeeded on `main` (`08be4f45`, run `52072203194`, 2026-12-27T07:00:29Z). Local `gitleaks` binary not installed. |
 
-**Overall:** No credentials, tokens, keys, or secrets found in accessible Git history via custom regex scan. GitHub-side secret scanning should be enabled when the repository is pushed to GitHub.
+**Overall:** No credentials, tokens, keys, or secrets found in accessible Git history via custom regex scan or Gitleaks (the `sourcegraph-access-token` match in `659be27` was the git commit SHA `c9c466f...`, allowlisted in `.gitleaksignore`). GitHub-side secret scanning should be enabled once the repository is public or upgraded to GitHub Pro.
 
 **Limitation:** A clean regex scan does not establish that all credential patterns have been covered. Enable GitHub secret scanning and push protection for production release.
 
