@@ -1,5 +1,5 @@
 # =============================================================================
-# Dequa ETL SaaS — Automated Docker Hub Push CI/CD Workflow
+# Dequa ETL SaaS — Automated GHCR Production Docker Image Workflow
 # =============================================================================
 name: Build and Deploy Production Docker Images
 
@@ -14,10 +14,18 @@ on:
       - 'docs/**'
       - 'design-exports/**'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     name: Code Quality and Linting
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out code
         uses: actions/checkout@v6
@@ -44,6 +52,7 @@ jobs:
   test:
     name: Backend Test Suite
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: lint
     steps:
       - name: Check out code
@@ -69,6 +78,7 @@ jobs:
   build-and-deploy:
     name: Build & Push Images
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: test
     environment: Dequa-Environments
     permissions:
@@ -140,11 +150,8 @@ jobs:
 
       # ── 4. Vulnerability Scanning on Docker Images (S13) ──
       - name: Scan Backend image for vulnerabilities (Trivy)
-        # Pinned to v0.35.0 by immutable commit SHA — DO NOT use a tag or @master here.
-        # 76 of 77 trivy-action tags (and master) were force-pushed with credential-stealing
-        # malware in the March 2026 Trivy supply chain attack; v0.35.0 is the one release
-        # confirmed unaffected (protected by GitHub's immutable-releases feature).
-        # https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23
+        # Pinned by immutable commit SHA (v0.36.0) — DO NOT use a mutable tag or @master.
+        # Background: GHSA-69fq-xp46-6x23 (March 2026 Trivy action supply chain attack).
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'ghcr.io/dequa-etl/dequa-etl-tool/backend-unified:latest'
@@ -155,11 +162,8 @@ jobs:
           severity: 'CRITICAL,HIGH'
 
       - name: Scan Frontend image for vulnerabilities (Trivy)
-        # Pinned to v0.35.0 by immutable commit SHA — DO NOT use a tag or @master here.
-        # 76 of 77 trivy-action tags (and master) were force-pushed with credential-stealing
-        # malware in the March 2026 Trivy supply chain attack; v0.35.0 is the one release
-        # confirmed unaffected (protected by GitHub's immutable-releases feature).
-        # https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23
+        # Pinned by immutable commit SHA (v0.36.0) — DO NOT use a mutable tag or @master.
+        # Background: GHSA-69fq-xp46-6x23 (March 2026 Trivy action supply chain attack).
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'ghcr.io/dequa-etl/dequa-etl-tool/frontend-standalone:latest'

@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/dequa-etl/dequa-etl-tool/actions/workflows/ci.yml"><img src="https://github.com/dequa-etl/dequa-etl-tool/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://pypi.org/project/dequa-sdk/"><img src="https://img.shields.io/pypi/v/dequa-sdk.svg?color=blue" alt="PyPI"></a>
   <a href="https://opensource.org/licenses/Apache-2.0"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache 2.0"></a>
   <a href="https://www.docker.com/"><img src="https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white" alt="Docker"></a>
