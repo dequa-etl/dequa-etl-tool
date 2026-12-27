@@ -1,6 +1,8 @@
-# Dequa ETL — Service Level Agreement (SLA)
+# Dequa ETL — Service Level Agreement (Commercial Draft Template)
 
-**Last Updated: June 28, 2026**
+> **Status Notice:** This document is a **draft commercial template** for a future hosted SaaS offering. No hosted SaaS control plane or active 99.9% SLA/service-credit guarantee is provided for open-source, self-hosted deployments of this repository. Legal entity details, effective date, and verified support operations are required before commercial use.
+
+**Draft Date: June 28, 2026 (Placeholder)**
 
 This Service Level Agreement ("SLA") governs the availability and support response times of the Dequa ETL cloud-hosted SaaS platform. This SLA is incorporated into and subject to the active Terms of Service.
 

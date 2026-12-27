@@ -52,101 +52,98 @@ docker compose up -d
 ```
 The services will be exposed at:
 * Web UI: `http://localhost:3000` (or `https://dequa.clientdomain.com`)
-* API Documentation & Health: `http://localhost:3000/docs`
+* API Documentation (Swagger UI): `http://localhost:3000/api/docs`
 
 ---
 
-## 🔒 Securing Deployments: Hiding Source Code from Clients
+## 📦 Pre-Built Container Image Distribution
 
-To deploy the Dequa ETL Platform to a client environment **without exposing your source code (Python backend, React source, or Dockerfiles)**, follow this compiled image distribution model:
+To deploy Dequa ETL without building from source on a client VM, distribute the pre-built unified image published to **GitHub Container Registry (GHCR)** (`ghcr.io/dequa-etl/dequa-etl-tool/backend-unified:latest`). *(Note: This repository is Apache-2.0 open source and the container image includes standard Python `.py` files under `/app/app` — it does not obfuscate or hide Python source code.)*
 
-### Step 1: Build the Image on your Secure Build Machine
-Perform the Docker build on your own secure internal server or CI pipeline where the source code repository is cloned:
+### Step 1: Build the Image on your Build Machine or CI
 ```bash
-# Build the unified container image locally from repository root
 docker compose build fastapi-backend
 ```
-This compiles the React frontend assets and bundles them along with the compiled FastAPI Python application into a single image named `etl_agent_saas-fastapi-backend:latest` (or your tagged repository name).
 
 ### Step 2: Distribute the Image (Two Options)
 
-#### Option A: Private Container Registry (Recommended)
-Tag and push the compiled image to a private container registry (e.g. Docker Hub, Google Artifact Registry, AWS ECR, or private Harbor) that your client machine can access:
+#### Option A: Container Registry (GHCR — Recommended)
+`.github/workflows/deploy.yml` publishes `ghcr.io/dequa-etl/dequa-etl-tool/backend-unified:latest` automatically. Or tag/push to your own private registry:
 ```bash
-docker tag etl_agent_saas-fastapi-backend:latest registry.yourdomain.com/dequa-etl-unified:v1.0.0
+docker tag ghcr.io/dequa-etl/dequa-etl-tool/backend-unified:latest registry.yourdomain.com/dequa-etl-unified:v1.0.0
 docker push registry.yourdomain.com/dequa-etl-unified:v1.0.0
 ```
 
-#### Option B: Offline Tar Archive Export (For Air-Gapped / Isolated client environments)
-If the client machine has no internet or registry access, export the compiled image into a tar archive file:
+#### Option B: Offline Tar Archive Export (For Air-Gapped / Isolated environments)
 ```bash
-# Save image to tarball
-docker save -o dequa-etl-unified.tar etl_agent_saas-fastapi-backend:latest
+docker save -o dequa-etl-unified.tar ghcr.io/dequa-etl/dequa-etl-tool/backend-unified:latest
 ```
 
-### Step 3: Set up Client Machines with Zero Source Code
+### Step 3: Set up Client Machines
 Copy **ONLY** the following files onto the client VM:
-1. `docker-compose.yml` (Modified to reference the compiled image directly — see below).
-2. `.env` (Containing their local database and API configuration keys).
-3. `dequa-etl-unified.tar` (If using the offline Option B).
+1. `docker-compose.yml` (referencing the pre-built image — see below).
+2. `.env` (containing local database, `SECRET_KEY`, `LICENSE_SECRET`, and API keys).
+3. `dequa-etl-unified.tar` (if using offline Option B).
 
 #### Minimal Client `docker-compose.yml`
 ```yaml
-version: '3.8'
-
 services:
   postgres:
     image: postgres:15-alpine
     container_name: dequa-postgres
     restart: unless-stopped
-    ports:
-      - "5433:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   redis:
     image: redis:7-alpine
     container_name: dequa-redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   fastapi-backend:
-    # Pull pre-built image from registry
-    image: registry.yourdomain.com/dequa-etl-unified:v1.0.0
-    # OR if using local tarball, run `docker load -i dequa-etl-unified.tar`
-    # and set image to `etl_agent_saas-fastapi-backend:latest`
+    image: ghcr.io/dequa-etl/dequa-etl-tool/backend-unified:latest
     container_name: dequa-backend
     restart: unless-stopped
     ports:
-      - "3000:8000"
-      - "8000:8000"
+      - "127.0.0.1:3000:8000"
     environment:
+      ENVIRONMENT: production
+      SEED_DEV_DATA: "false"
       DATABASE_URL: ${DATABASE_URL}
       RUNNING_IN_DOCKER: "true"
-      PROJECT_NAME: ${PROJECT_NAME}
-      API_V1_STR: ${API_V1_STR}
       SECRET_KEY: ${SECRET_KEY}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      LICENSE_SECRET: ${LICENSE_SECRET}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      FRONTEND_URL: ${FRONTEND_URL}
       REDIS_URL: redis://dequa-redis:6379/0
-      # LLM Provider settings
-      LLM_PROVIDER: gemini
-      GEMINI_API_KEY: ${GEMINI_API_KEY}
-      GEMINI_MODEL_NAME: gemini-1.5-flash
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL_NAME: ${GEMINI_MODEL_NAME:-gemini-2.5-flash}
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   postgres_data:
 ```
 
 ### Step 4: Run on Client Machine
-On the client machine, navigate to the folder with the above files and run:
 ```bash
 # If using Option B (tar file), load the image first:
 docker load -i dequa-etl-unified.tar
@@ -154,7 +151,7 @@ docker load -i dequa-etl-unified.tar
 # Run the stack
 docker compose up -d
 ```
-The client can access the platform at `http://localhost:3000`. They have **zero access** to your python code, React source code, build scripts, or git history.
+Access the platform at `http://localhost:3000` (API Swagger UI at `http://localhost:3000/api/docs`).
 
 ---
 

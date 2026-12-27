@@ -47,10 +47,12 @@ dequa apply main.yaml
 ```
 
 ### 3. Generate Static Validation Docs
-Compile schema definitions and validation rule profiles into a beautiful self-contained HTML specification:
+Compile a data contract YAML definition into a self-contained HTML specification:
 ```bash
-dequa docs main.yaml --output spec.html
+dequa docs contract.yaml --output spec.html
 ```
+
+*Additional commands available in `dequa --help`: `dequa validate`, `dequa export`, and `dequa alerts`.*
 
 ### 4. Fetch Active Incidents
 Query open support tickets and database validation failures for a tenant:
@@ -67,4 +69,4 @@ dequa destroy main.yaml
 ---
 
 ## 📄 License
-This tool is open-sourced under the terms of the MIT License.
+This tool is open-sourced under the terms of the Apache-2.0 License. See [LICENSE](../LICENSE).
