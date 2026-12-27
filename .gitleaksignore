@@ -5,3 +5,5 @@ ed86670ea98044bd270e411929dd7693f4ef026e:docs/Dequa ETL — Feature Roadmap.html
 ed86670ea98044bd270e411929dd7693f4ef026e:frontend/src/components/DataConnections.tsx:private-key:2562
 # 3. Audit report header recording git HEAD commit SHA matched sourcegraph-access-token.
 7ac3cb3fc805bb52308a5eaf9b4d83a0fdbd2dc7:docs/audits/GIT_HISTORY_SECRET_AUDIT.md:sourcegraph-access-token:5
+# 4. Same audit header ("HEAD: c9c466fecde9f9d2beb4a312fde5eabd317e345e") in older commit 659be27d ("fix: configure Helm environment"). The matched value is a 40-char git commit SHA, not a real Sourcegraph access token; audited as a false positive (same class as entries #1 and #3).
+659be27dcda373636d06df7b192fe9f9b467989c:docs/audits/GIT_HISTORY_SECRET_AUDIT.md:sourcegraph-access-token:5
