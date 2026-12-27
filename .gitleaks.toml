@@ -8,16 +8,14 @@ title = "Dequa ETL Gitleaks Configuration"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Ignore Gitleaks' own ignore file so comments/fingerprints never self-flag"
-paths = [
-  '''^\.gitleaksignore$''',
-]
-
-[[allowlists]]
-description = "Ignore 40-char git commit SHAs in Markdown audit HEAD headers and HTML git-hash meta tags"
+[allowlist]
+description = "Ignore .gitleaksignore self-matches and 40-char git commit SHAs in audit headers / git-hash meta tags"
 regexTarget = "line"
+paths = [
+  '''(^|/)\.gitleaksignore$''',
+]
 regexes = [
   '''\*\*HEAD:\*\*\s+`?[0-9a-f]{40}`?''',
+  '''"HEAD:\s*[0-9a-f]{40}"''',
   '''<meta\s+name="[^"]*git-hash"[^>]*content="[0-9a-f]{40}"''',
 ]
