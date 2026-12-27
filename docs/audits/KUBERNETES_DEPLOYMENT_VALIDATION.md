@@ -136,15 +136,15 @@
 | `templates/deployment-backend.yaml`: Deployment + Service using Helm templates | PASS |
 | `templates/deployment-frontend.yaml`: Deployment + Service using Helm templates | PASS |
 
-## 3. Issues Identified
+## 3. Issues Requiring Investigation
 
-| # | Severity | File | Issue | Impact |
-|---|----------|------|-------|--------|
-| K-1 | Medium | `k8s/helm/dequa/values.yaml:31` | `DATABASE_URL` uses `$(DB_USER):$(DB_PASSWORD)` shell expansion syntax which does not work in Kubernetes env vars | Deployment may fail if using Helm chart values directly |
-| K-2 | Medium | `k8s/helm/dequa/values.yaml:30` | `REDIS_URL: "redis://dequa-redis-master:6379/0"` references `dequa-redis-master` but the actual Redis service would be named differently | Potential service name mismatch |
-| K-3 | Low | `k8s/kustomization.yaml` | References `ollama.yaml` and `airflow.yaml` which deploy optional components | Optional components increase resource requirements |
-| K-4 | Low | `k8s/backend.yaml:51` | initContainer references `postgres-service.dequa.svc.cluster.local` but kustomization deploys in `dequa` namespace — correct | None (verified correct) |
-| K-5 | Info | `k8s/helm/dequa/` | Only backend and frontend templates exist; no postgres, redis, ingress, or ollama templates | Helm chart is incomplete compared to raw manifests |
+| # | Severity | File | Issue | Classification | Required Investigation |
+|---|----------|------|-------|----------------|----------------------|
+| K-1 | Medium | `k8s/helm/dequa/values.yaml:31` | `DATABASE_URL` contains `$(DB_USER):$(DB_PASSWORD)` shell expansion syntax | UNVERIFIED | Verify whether Kubernetes `env`/`envFrom` resolves these references, whether referenced variables are defined before use, whether Helm templates preserve the syntax, and whether the rendered Deployment contains the expected configuration. Do not change based solely on static inspection. |
+| K-2 | Medium | `k8s/helm/dequa/values.yaml:30` | `REDIS_URL: "redis://dequa-redis-master:6379/0"` references `dequa-redis-master` | UNVERIFIED | Check rendered Helm resources and dependency release names. If the service `dequa-redis-master` exists (e.g., from a Bitnami Redis subchart), close as false positive. If it does not exist, correct the configuration and add a regression check. |
+| K-3 | Low | `k8s/kustomization.yaml` | References `ollama.yaml` and `airflow.yaml` which deploy optional components | INFO | Optional components increase resource requirements but do not prevent deployment. |
+| K-4 | Low | `k8s/backend.yaml:51` | initContainer references `postgres-service.dequa.svc.cluster.local` | VERIFIED_CORRECT | Confirmed correct — kustomization deploys in `dequa` namespace and `postgres-service` exists in that namespace. |
+| K-5 | Info | `k8s/helm/dequa/` | Only backend and frontend templates exist; no postgres, redis, ingress, or ollama templates | INFO | Helm chart is incomplete compared to raw manifests. Consider adding missing templates or documenting the gap. |
 
 ## 4. Security Review
 
@@ -193,4 +193,4 @@ No resources were created. No cleanup required.
 | Health probes configured | PASS |
 | Runtime cluster deployment | BLOCKED_EXTERNAL_INFRA |
 
-**Overall:** All static Kubernetes and Helm manifests are structurally valid. Runtime deployment validation cannot be performed due to unavailable kubectl/helm and no cluster access (BLOCKED_EXTERNAL_INFRA). Two medium-severity issues (K-1, K-2) identified in Helm `values.yaml` should be reviewed.
+**Overall:** All static Kubernetes and Helm manifests are structurally valid. Runtime deployment validation cannot be performed due to unavailable kubectl/helm and no cluster access (BLOCKED_EXTERNAL_INFRA). Two issues (K-1, K-2) require investigation through Helm template rendering — do not change configuration based solely on static inspection.

@@ -84,9 +84,9 @@
 | --- | --- | --- | --- |
 | Backend requirements install | `./backend-venv/bin/pip install -r backend/requirements.txt` | ❌ FAIL | `error: resolution-too-deep` — Pip cannot resolve the current dependencies as the dependency graph is too complex for pip to solve efficiently |
 
-**Root cause:** The `backend/requirements.txt` dependency graph is too complex for pip's resolver on Python 3.14.4. This is a pre-existing repository issue unrelated to documentation changes.
+**Root cause (unverified):** The `backend/requirements.txt` dependency graph may be too complex for pip's resolver on Python 3.14.4. However, this failure was observed only on Python 3.14.4 — the project's documented target is Python 3.12, which is not available in this environment. The failure may be environment-specific and may not reproduce on Python 3.12.
 
-**Recommendation:** Add lower version bounds to constrain dependencies (per pip's hint), or pin specific versions to reduce resolver complexity.
+**Recommendation:** Reproduce the installation on Python 3.12 before modifying `backend/requirements.txt`. If the failure reproduces on Python 3.12, add lower version bounds or pin versions. If it does not reproduce, no change is needed. Address through a separate engineering PR (e.g., `fix/backend-dependency-resolution`), not as part of documentation release.
 
 ---
 
@@ -100,15 +100,15 @@
 | CLI help | PASS | All subcommands documented |
 | Docker Compose config | PASS | `config --quiet` exit 0 |
 | Docker Compose runtime | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Backend installation | FAIL | `pip install -r backend/requirements.txt`: `error: resolution-too-deep` — dependency graph too complex on Python 3.14.4 |
+| Backend installation | ENVIRONMENT_COMPATIBILITY_UNVERIFIED | `pip install -r backend/requirements.txt`: `error: resolution-too-deep` on Python 3.14.4. Python 3.12 (documented target) not available in this environment. Cannot confirm whether `backend/requirements.txt` is defective or whether the failure is environment-specific. |
 | Full clean install (backend + frontend) | BLOCKED_EXTERNAL_INFRA | Backend install fails; Docker daemon unavailable |
 
 ---
 
 ## 5. Conclusion
 
-SDK and CLI installation and verification passed. Docker Compose configuration is statically valid but runtime deployment cannot be tested (no Docker daemon). Backend installation FAILS due to a pre-existing dependency resolution issue (`resolution-too-deep`) in `backend/requirements.txt` on Python 3.14.4.
+SDK and CLI installation and verification passed. Docker Compose configuration is statically valid but runtime deployment cannot be tested (no Docker daemon). Backend installation could not be confirmed — `pip install -r backend/requirements.txt` returned `error: resolution-too-deep` on Python 3.14.4, but Python 3.12 (the documented target) is not available in this environment, so the failure may be environment-specific.
 
-**Clean install validation: PARTIAL** — SDK and CLI verified; backend installation fails due to dependency resolution; Docker deployment blocked by environment limitations.
+**Clean install validation: PARTIAL** — SDK and CLI verified; backend installation unverified (environment compatibility); Docker deployment blocked by environment limitations.
 
-**Additional finding:** `backend/requirements.txt` dependency graph is too complex for pip's resolver on Python 3.14.4. This should be addressed in a separate engineering PR (add lower version bounds or pin versions).
+**Additional finding:** `backend/requirements.txt` dependency resolution failed on Python 3.14.4 with `resolution-too-deep`. Reproduce on Python 3.12 before concluding the file is defective. Address through a separate engineering PR (e.g., `fix/backend-dependency-resolution`), not as part of documentation release.

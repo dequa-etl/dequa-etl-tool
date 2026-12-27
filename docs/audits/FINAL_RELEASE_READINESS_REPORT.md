@@ -91,7 +91,7 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 
 **CI workflows exist locally:** CI, CodeQL, Gitleaks, Deploy, PR Governance, Stale — all syntactically valid.
 
-**Git history secret audit:** PASS — 0 real secrets found (14,488 regex matches all false positives from commit SHAs, action pin SHAs, and `${{ secrets.GITHUB_TOKEN }}` references). Report: `docs/audits/GIT_HISTORY_SECRET_AUDIT.md`
+**Git history secret audit:** Custom regex scan PASS — 0 real secrets found (14,488 regex matches all false positives from commit SHAs, action pin SHAs, and `${{ secrets.GITHUB_TOKEN }}` references). Dedicated secret-scanning gate (Gitleaks/Trivy) NOT YET VERIFIED — gitleaks not available in this environment. Report: `docs/audits/GIT_HISTORY_SECRET_AUDIT.md`
 
 ## 6. Installation Validation Results
 
@@ -103,7 +103,7 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 | CLI help (`dequa --help`) | PASS | All subcommands match README |
 | Docker Compose config (`config --quiet`) | PASS | Exit 0, services: postgres, redis, fastapi-backend |
 | Docker Compose runtime | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Backend requirements install | FAIL | `pip install -r backend/requirements.txt`: `error: resolution-too-deep` on Python 3.14.4 |
+| Backend requirements install | ENVIRONMENT_COMPATIBILITY_UNVERIFIED | `pip install -r backend/requirements.txt`: `error: resolution-too-deep` on Python 3.14.4. Python 3.12 (documented target) not available in this environment. Cannot confirm whether `backend/requirements.txt` is defective or whether the failure is environment-specific. |
 | Full clean install | PARTIAL | SDK/CLI verified; backend install fails; Docker blocked |
 
 **Report:** `docs/audits/CLEAN_INSTALL_VALIDATION.md`
@@ -160,12 +160,12 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 
 ## 10. Confirmed Defects
 
-| ID | Severity | File | Description |
-| --- | --- | --- | --- |
-| K-1 | Medium | `k8s/helm/dequa/values.yaml:31` | `DATABASE_URL` uses `$(DB_USER):$(DB_PASSWORD)` shell expansion — doesn't work in K8s env vars |
-| K-2 | Medium | `k8s/helm/dequa/values.yaml:30` | `REDIS_URL` references `dequa-redis-master` — potential service name mismatch |
-| M-12 | Major | `docs/legal/PRIVACY_POLICY.md` | India DPDP Grievance Officer details not provided |
-| BE-1 | Medium | `backend/requirements.txt` | Dependency graph too complex for pip resolver on Python 3.14.4 (`resolution-too-deep`) |
+| ID | Severity | File | Description | Classification |
+| --- | --- | --- | --- | --- |
+| K-1 | Medium | `k8s/helm/dequa/values.yaml:31` | `DATABASE_URL` contains `$(DB_USER):$(DB_PASSWORD)` shell expansion syntax | UNVERIFIED — requires Helm template rendering investigation |
+| K-2 | Medium | `k8s/helm/dequa/values.yaml:30` | `REDIS_URL` references `dequa-redis-master` — potential service name mismatch | UNVERIFIED — requires Helm dependency release name check |
+| M-12 | Major | `docs/legal/PRIVACY_POLICY.md` | India DPDP Grievance Officer details not provided | FIXED_UNVERIFIED — requires legal counsel |
+| BE-1 | Medium | `backend/requirements.txt` | Dependency resolution failed with `resolution-too-deep` on Python 3.14.4 | ENVIRONMENT_COMPATIBILITY_UNVERIFIED — reproduce on Python 3.12 before concluding |
 
 ## 11. External Blockers
 
@@ -174,8 +174,9 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 | R-1 | M-12 — India DPDP Grievance Officer | BLOCKED_EXTERNAL_LEGAL_REVIEW | Qualified Indian legal counsel must name officer or approve removal |
 | R-2 | Legal review of `docs/legal/*.md` | BLOCKED_EXTERNAL_LEGAL_REVIEW | All 6 legal documents need counsel approval |
 | R-3 | GitHub security configuration | BLOCKED_EXTERNAL_GITHUB_ADMIN | Enable secret scanning, push protection, branch protection, required CI checks |
-| R-4 | Clean-install runtime validation | BLOCKED_EXTERNAL_INFRA | Backend dependency resolution (`resolution-too-deep`); Docker daemon not available |
-| R-5 | Kubernetes cluster deployment | BLOCKED_EXTERNAL_INFRA | kubectl/helm + cluster access needed |
+| R-4 | Backend dependency resolution | BLOCKED_EXTERNAL_INFRA | Reproduce `pip install -r backend/requirements.txt` on Python 3.12 before concluding `backend/requirements.txt` is defective |
+| R-5 | Docker/K8s runtime validation | BLOCKED_EXTERNAL_INFRA | Docker daemon, kubectl/helm, cluster access needed |
+| R-6 | K-1/K-2 Helm investigation | BLOCKED_EXTERNAL_INFRA | `helm template` rendering needed to confirm or reject findings |
 
 ## 12. Required Human Approvals
 
@@ -195,9 +196,9 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 | SOC 2 implication without certification | Medium | Disclaimed in document |
 | 99.9% SLA without hosted infrastructure | Medium | Disclaimed in document |
 | DPDP Grievance Officer not named | Medium | Pending legal counsel |
-| Helm `DATABASE_URL` shell expansion | Medium | Needs config review |
-| Redis service name mismatch | Medium | Needs config review |
-| Backend dependency resolution failure | Medium | `requirements.txt` too complex for pip on Python 3.14.4 |
+| Helm `DATABASE_URL` shell expansion | Medium | UNVERIFIED — requires Helm template rendering |
+| Redis service name mismatch | Medium | UNVERIFIED — requires Helm dependency release name check |
+| Backend dependency resolution failure | Medium | UNVERIFIED — reproduce on Python 3.12 before concluding |
 | Trivy scans non-blocking (`exit-code: '0'`) | Low | CI config issue |
 
 ## 14. Final Release Decision
@@ -215,9 +216,11 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 1. Resolve M-12 through qualified Indian legal counsel
 2. Complete legal counsel review of all `docs/legal/*.md`
 3. Configure GitHub secret scanning, push protection, branch protection, required CI checks
-4. Validate clean installation from README (backend + Docker runtime)
-5. Validate Kubernetes deployment in test cluster
-6. Push branch, open PRs, verify all CI checks pass, squash-merge
+4. Reproduce backend installation on Python 3.12 to confirm or reject BE-1
+5. Investigate K-1 and K-2 through Helm template rendering (`helm template`) — confirm defects or close as false positives
+6. Validate clean installation from README (backend + Docker runtime)
+7. Validate Kubernetes deployment in test cluster
+8. Push branch, open PRs, verify all CI checks pass, squash-merge
 
 ---
 
