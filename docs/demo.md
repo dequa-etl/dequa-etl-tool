@@ -7,16 +7,15 @@ Dequa ETL includes a pre-seeded, end-to-end interactive demonstration environmen
 ## 🚀 Launching the Demo
 
 ### Step 1: Start Container with Demo Seeding
-Ensure `SEED_DEV_DATA=true` in your `.env` (default for local deployment):
+`SEED_DEV_DATA` defaults to `false` for safety. Set `SEED_DEV_DATA=true` in your `.env` to populate local demo data:
 ```bash
 docker compose up -d
 ```
-The container entrypoint will automatically seed:
+When enabled, the demo seeder populates:
 - 4 Role-Based Demo User Accounts (Super Admin, Tenant Admin, Data Engineer, Read-only Viewer)
-- 4 Data Connections (PostgreSQL, Snowflake, S3 Lakehouse, Local Files)
-- 8 Pre-configured Reconciliation Pipelines
+- 3 Data Connections
+- 5 Pre-configured Reconciliation Pipelines
 - Sample Incidents and Anomaly Clusters
-- 100,000 synthetic customer records with controlled mismatch scenarios
 
 ### Step 2: Access Credentials
 
@@ -53,8 +52,9 @@ The container entrypoint will automatically seed:
 3. Notice that `email` and `ssn` columns are dynamically hashed with SHA-256 for users with the `analyst` or `viewer` role, while remaining visible for authorized `tenant_admin` auditors.
 
 ### Scenario 4: CI/CD Quality Gate Demonstration
-Run the CLI quality gate test locally:
+Install the SDK and run the CLI quality gate self-test locally:
 ```bash
+pip install dequa-sdk
 python -m dequa_sdk.verify_install
 ```
 This runs synthetic assertion rules in memory and outputs the official terminal verification banner.

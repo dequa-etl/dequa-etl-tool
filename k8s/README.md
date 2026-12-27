@@ -6,13 +6,13 @@ This directory contains all Kubernetes manifests to run the complete Dequa ETL S
 
 ```
 dequa (namespace)
-├── postgres          → PostgreSQL 15 (StatefulSet, PVC 20Gi)
-├── ollama            → Ollama AI inference (StatefulSet, PVC 50Gi)
-├── fastapi-backend   → FastAPI + Gunicorn (Deployment, replicas: 2, HPA: 2–10)
-├── react-frontend    → Nginx SPA (Deployment, replicas: 2)
-├── airflow-init      → One-shot Job (DB migrate + admin user)
-├── airflow-webserver → Airflow Webserver (Deployment)
-└── airflow-scheduler → Airflow Scheduler (Deployment)
+├── postgres-deployment → PostgreSQL 15 (Deployment, PVC 20Gi)
+├── ollama              → Ollama AI inference (StatefulSet, PVC 50Gi)
+├── backend-deployment  → FastAPI + Gunicorn (Deployment, replicas: 2, HPA: 2–10)
+├── frontend-deployment → Nginx SPA (Deployment, replicas: 2)
+├── airflow-init        → One-shot Job (DB migrate + admin user)
+├── airflow-webserver   → Airflow Webserver (Deployment)
+└── airflow-scheduler   → Airflow Scheduler (Deployment)
 ```
 
 ## Prerequisites
@@ -20,6 +20,7 @@ dequa (namespace)
 - **kubectl** ≥ 1.27
 - **kustomize** ≥ 5.0 (bundled with kubectl ≥ 1.14 via `kubectl apply -k`)
 - **NGINX Ingress Controller** installed in the cluster
+- **StorageClass supporting `ReadWriteMany` (RWX)** if deploying shared Airflow DAG/log PVCs
 - **Docker** to build images
 
 ## Step 1 — Build Docker Images
@@ -44,19 +45,21 @@ docker build -t dequa-etl-airflow:latest ./airflow
 
 ## Step 2 — Configure Secrets
 
-Before applying, update `k8s/configmap.yaml` with your **base64-encoded** production secrets:
+Copy `k8s/secrets.example.yaml` to `k8s/secrets.yaml` (gitignored), fill in your **base64-encoded** production values, and apply it before running Kustomize:
 
 ```bash
+cp k8s/secrets.example.yaml k8s/secrets.yaml
+
 # Encode your own values:
 echo -n "your_db_password"   | base64
 echo -n "your_jwt_secret"    | base64
 
 # Generate a Fernet key for Airflow:
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-# Then base64-encode the result
-```
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" | base64
 
-Edit the `Secret` block in `configmap.yaml` with your encoded values.
+# Edit k8s/secrets.yaml with your encoded values, then apply:
+kubectl apply -f k8s/secrets.yaml
+```
 
 ## Step 3 — Deploy the Stack
 
@@ -71,8 +74,8 @@ kubectl get pods -n dequa --watch
 Expected startup order:
 1. `postgres-deployment` (PVC bound → healthcheck passes)
 2. `airflow-init` Job (runs `airflow db migrate`)
-3. `fastapi-backend-deployment` (initContainer waits for Postgres)
-4. `react-frontend-deployment`
+3. `backend-deployment` (initContainer waits for Postgres)
+4. `frontend-deployment`
 5. `airflow-webserver` + `airflow-scheduler`
 6. `ollama` StatefulSet
 

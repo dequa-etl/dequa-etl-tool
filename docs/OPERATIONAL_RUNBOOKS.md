@@ -10,7 +10,7 @@ This runbook provides step-by-step instructions for operating, backing up, licen
 Dequa ETL uses a three-tier architecture:
 - **Frontend**: Compile-time optimized React (Vite) application hosted behind Nginx or served directly from the FastAPI container static mount.
 - **Backend**: FastAPI REST & WebSocket server running via Gunicorn/Uvicorn.
-- **Cache/Queue**: Redis for celery task distribution and rate-limiting status counts.
+- **Cache/Queue**: Redis for caching, rate limiting, and optional Celery task distribution (`USE_CELERY=true`).
 - **Relational DB**: SQLite (lightweight/local) or PostgreSQL (ha/clustered).
 
 ### Service Restart (Docker Compose)
@@ -26,8 +26,8 @@ docker compose down
 docker compose up -d
 ```
 
-### Manual Systemd Services Restart (If running bare-metal)
-If Dequa is deployed directly onto virtual machine environments:
+### Manual Systemd Services Restart (Optional — Bare-Metal VM Only)
+If you created custom systemd units for a bare-metal VM deployment:
 ```bash
 # Restart Backend
 sudo systemctl restart dequa-backend.service
@@ -50,6 +50,7 @@ The SQLite database file is typically located at `backend/etl_saas.db` or config
 Do NOT copy the file directly while the server is active to prevent database corruption. Use the online backup API:
 ```bash
 # Create an atomic, lock-free snapshot of the SQLite database
+mkdir -p backend/backups
 sqlite3 backend/etl_saas.db ".backup 'backend/backups/etl_saas_backup_$(date +%F).db'"
 ```
 
@@ -58,36 +59,37 @@ sqlite3 backend/etl_saas.db ".backup 'backend/backups/etl_saas_backup_$(date +%F
 2. Replace the active file with the backup:
 ```bash
 # Stop backend
-docker compose stop backend
+docker compose stop fastapi-backend
 
 # Replace database file
 cp backend/backups/etl_saas_backup_2026-06-28.db backend/etl_saas.db
 
 # Start backend
-docker compose start backend
+docker compose start fastapi-backend
 ```
 
 ---
 
 ### Option B: PostgreSQL (Enterprise Clusters)
-If Dequa is configured to run against PostgreSQL.
+If Dequa is configured to run against PostgreSQL (default Compose database: `etl_saas_db`, user: `postgres_user`, host port: `5433`).
 
 #### Backup PostgreSQL
 ```bash
 # Dump schemas and tables safely
-pg_dump -U dequa_admin -h localhost -d dequa -F c -b -v -f "/opt/dequa-etl/backups/dequa_prod_$(date +%F).dump"
+mkdir -p /opt/dequa-etl/backups
+pg_dump -U postgres_user -h localhost -p 5433 -d etl_saas_db -F c -b -v -f "/opt/dequa-etl/backups/dequa_prod_$(date +%F).dump"
 ```
 
 #### Restore PostgreSQL
 ```bash
 # Stop applications to terminate active DB pools
-docker compose stop backend
+docker compose stop fastapi-backend
 
 # Re-create and restore db schema
-pg_restore -U dequa_admin -h localhost -d dequa -c -v "/opt/dequa-etl/backups/dequa_prod_2026-06-28.dump"
+pg_restore -U postgres_user -h localhost -p 5433 -d etl_saas_db -c -v "/opt/dequa-etl/backups/dequa_prod_2026-06-28.dump"
 
 # Start applications
-docker compose start backend
+docker compose start fastapi-backend
 ```
 
 ---
@@ -97,15 +99,15 @@ docker compose start backend
 Dequa On-Premise restricts usage (e.g. maximum team members or active connections) using cryptographically signed license keys with the format `DEQUA-{B32_PAYLOAD}-{HMAC8}`.
 
 ### Generating an On-Premise License Key
-Administrators can issue custom on-premise keys using the offline generator script:
+Administrators can issue custom on-premise keys using `app.services.license_service.generate_license_key` (requires `LICENSE_SECRET` in the environment to match the target deployment):
 ```bash
-# Run backend utility to create a 365-day Team tier key for up to 15 users
-bash -c "cd backend && venv/bin/python scripts/generate_license.py --days 365 --tier team --max-users 15"
+cd backend
+python -c "from datetime import datetime, timedelta, timezone; from app.services.license_service import generate_license_key; print(generate_license_key(datetime.now(timezone.utc) + timedelta(days=365), 'team', 15))"
 ```
 Copy the generated key and supply it to the client.
 
 ### Direct Database Seeding (If UI Activation is Locked)
-If a trial license has expired and locked the UI, administrators can activate a new key directly via the SQLite command prompt:
+If a trial license has expired and locked the UI, administrators can activate a new key directly in SQLite (or run the equivalent `UPDATE` via `psql -U postgres_user -h localhost -p 5433 -d etl_saas_db` for PostgreSQL):
 ```bash
 # Open database
 sqlite3 backend/etl_saas.db
@@ -144,8 +146,8 @@ When SQLite encounters heavy concurrent writes, it may return a `database is loc
    SQLITE_JOURNAL_MODE=wal
    ```
 
-### ❌ Issue 2: AI Validation Fails / Ollama Unreachable
-If the AI Agent Playground/Playground Chat hangs or returns `Ollama unreachable` errors.
+### ❌ Issue 2: AI Validation Fails / Ollama Unreachable (Optional Local LLM)
+If you configured Ollama (`LLM_PROVIDER=ollama`) and the AI Playground hangs or returns `Ollama unreachable` errors.
 
 **Mitigation Steps:**
 1. Check if the local Ollama daemon is running:
@@ -163,7 +165,7 @@ If the AI Agent Playground/Playground Chat hangs or returns `Ollama unreachable`
 3. Verify that `OLLAMA_BASE_URL` in `.env` is reachable from the backend container (if using docker-compose, use `http://host.docker.internal:11434` or configure bridge network mapping).
 
 ### ❌ Issue 3: Memory Limits / OOM Crashes on Massive Datasets
-When running smart assertions on tables with &gt;50 million rows, the celery task worker may crash due to Out-Of-Memory (OOM).
+When running smart assertions on tables with >50 million rows, the backend or optional Celery task worker may crash due to Out-Of-Memory (OOM).
 
 **Mitigation Steps:**
 1. Enable streaming metrics validation or query row limits:
@@ -194,5 +196,5 @@ Filter secrets or connection credentials:
 - Log files are located inside Docker runtime mounts:
   ```bash
   # View live backend logs
-  docker compose logs -f backend
+  docker compose logs -f fastapi-backend
   ```
