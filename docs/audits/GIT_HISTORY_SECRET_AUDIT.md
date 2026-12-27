@@ -85,7 +85,7 @@ None required. No secrets exposed in Git history.
 | Scan Type | Result | Classification |
 | --- | --- | --- |
 | Custom historical secret scan (Python regex, 207 commits) | PASS | 0 real secrets found; all 14,488 pattern matches were false positives from git commit SHAs, action pin SHAs, and `${{ secrets.GITHUB_TOKEN }}` references |
-| Dedicated secret-scanning gate (Gitleaks/Trivy) | NOT YET VERIFIED | gitleaks not available in this environment (PEP 668 blocks `pip install gitleaks`). Python regex scan is a reasonable alternative but is less comprehensive than gitleaks. |
+| Dedicated secret-scanning gate (Gitleaks on `main` CI) | PASS | Verified via `gh run list`: `.github/workflows/gitleaks.yml` (`zricethezav/gitleaks:v8.24.2`) succeeded on `main` (`08be4f45`, run `52072203194`, 2026-12-27T07:00:29Z). Local `gitleaks` binary not installed. |
 
 **Overall:** No credentials, tokens, keys, or secrets found in accessible Git history via custom regex scan. GitHub-side secret scanning should be enabled when the repository is pushed to GitHub.
 

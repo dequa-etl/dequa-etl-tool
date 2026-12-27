@@ -58,7 +58,8 @@
 
 | Command | Expected | Actual | Exit Code | Status |
 | --- | --- | --- | --- | --- |
-| `./backend-venv/bin/pip install -r backend/requirements.txt` | Successful install | `error: resolution-too-deep` — Pip cannot resolve the current dependencies as the dependency graph is too complex | — | ❌ FAIL (pre-existing dependency issue) |
+| `./backend-venv/bin/pip install -r backend/requirements.txt` (Python 3.14.4) | Successful install | `error: resolution-too-deep` | — | ⚠️ ENVIRONMENT MISMATCH (Python 3.14 unsupported) |
+| `uv pip compile` + `uv pip install --dry-run -r backend/requirements.txt` (Python 3.12.14) | Successful resolution | Exit `0` (538 packages resolved cleanly) | 0 | ✅ PASS |
 
 ### Test 6: Docker Compose Deployment
 

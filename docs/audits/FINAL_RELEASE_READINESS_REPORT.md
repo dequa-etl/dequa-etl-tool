@@ -162,10 +162,10 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 
 | ID | Severity | File | Description | Classification |
 | --- | --- | --- | --- | --- |
-| K-1 | Medium | `k8s/helm/dequa/values.yaml:31` | `DATABASE_URL` contains `$(DB_USER):$(DB_PASSWORD)` shell expansion syntax | UNVERIFIED — requires Helm template rendering investigation |
-| K-2 | Medium | `k8s/helm/dequa/values.yaml:30` | `REDIS_URL` references `dequa-redis-master` — potential service name mismatch | UNVERIFIED — requires Helm dependency release name check |
+| K-1 | Medium | `k8s/helm/dequa/values.yaml:31`, `templates/deployment-backend.yaml:24-34` | `DATABASE_URL` uses `$(DB_USER):$(DB_PASSWORD)` but neither variable is defined in container `env:` / `envFrom:` | **CONFIRMED_DEFECT** (fix in separate infra PR) |
+| K-2 | Medium | `k8s/helm/dequa/values.yaml:30`, `Chart.yaml` | `REDIS_URL` / `DATABASE_URL` reference `dequa-redis-master` and `dequa-postgres`, but `Chart.yaml` has no `dependencies:` and `templates/` lacks DB/Redis manifests | **CONFIRMED_DEFECT** (fix in separate infra PR) |
 | M-12 | Major | `docs/legal/PRIVACY_POLICY.md` | India DPDP Grievance Officer details not provided | FIXED_UNVERIFIED — requires legal counsel |
-| BE-1 | Medium | `backend/requirements.txt` | Dependency resolution failed with `resolution-too-deep` on Python 3.14.4 | ENVIRONMENT_COMPATIBILITY_UNVERIFIED — reproduce on Python 3.12 before concluding |
+| BE-1 | Medium | `backend/requirements.txt` | Failed on Python 3.14.4 (`resolution-too-deep`), **PASS** on Python 3.12.14 (`uv pip compile` + `uv pip install --dry-run` exit 0, 538 packages) | **CLOSED — NOT_A_DEFECT** (unsupported Python 3.14 environment) |
 
 ## 11. External Blockers
 

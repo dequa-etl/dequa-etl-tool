@@ -107,19 +107,25 @@ All workflow YAML files were read and parsed successfully. No syntax errors dete
 | pr-governance.yml | `contents: read` | Yes | amannn/action-semantic-pull-request, actions/labeler | Medium (pull_request_target with GITHUB_TOKEN) |
 | stale.yml | `issues: write`, `pull-requests: write` | No | actions/stale | Low |
 
-## 6. Required Checks That Cannot Be Verified
+## 6. Live GitHub Verification (`gh` CLI `2.108.0`, 2026-12-27)
 
-The following GitHub repository settings cannot be inspected because `gh` CLI is not installed:
+### Latest Workflow Runs on `main` (`08be4f453f4bd647a25c711894f96d2ca5faa9c6`)
 
-| Setting | Status | Reason |
+| Workflow | Run ID | Conclusion |
 | --- | --- | --- |
-| Branch protection rules | BLOCKED_EXTERNAL_GITHUB_ADMIN | gh CLI not installed |
-| Required status checks | BLOCKED_EXTERNAL_GITHUB_ADMIN | gh CLI not installed |
-| Secret scanning enabled | BLOCKED_EXTERNAL_GITHUB_ADMIN | gh CLI not installed |
-| Push protection enabled | BLOCKED_EXTERNAL_GITHUB_ADMIN | gh CLI not installed |
-| Dependabot alerts | BLOCKED_EXTERNAL_GITHUB_ADMIN | gh CLI not installed |
-| Code scanning enabled | BLOCKED_EXTERNAL_GITHUB_ADMIN | gh CLI not installed |
-| Workflow token permissions (org-level) | BLOCKED_EXTERNAL_GITHUB_ADMIN | gh CLI not installed |
+| Secret Scan (Gitleaks) | `52072203194` | ✅ `success` |
+| CI | `52072203208` | ✅ `success` |
+| CodeQL | `52072203090` | ✅ `success` |
+| Build and Deploy Production Docker Images | `52072203133` | ✅ `success` |
+
+### Repository Security Settings (`repos/dequa-etl/dequa-etl-tool`)
+
+| Setting | Status | Actual API Response |
+| --- | --- | --- |
+| Repository visibility | `private` | `{"visibility":"private","default_branch":"main","security_and_analysis":null}` |
+| Branch protection rules (`main`) | BLOCKED_EXTERNAL_GITHUB_ADMIN | HTTP `403`: *"Upgrade to GitHub Pro or make this repository public to enable this feature."* |
+| Repository rulesets | BLOCKED_EXTERNAL_GITHUB_ADMIN | HTTP `403`: *"Upgrade to GitHub Pro or make this repository public to enable this feature."* |
+| Secret scanning / push protection | BLOCKED_EXTERNAL_GITHUB_ADMIN | `security_and_analysis: null` (requires public repo or GitHub Pro/Team + GHAS) |
 
 ## 7. CI Gate Assessment
 
