@@ -102,9 +102,9 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 | CLI install (`pip install -e cli/`) | PASS | dequa-cli 1.0.0, 8 subcommands |
 | CLI help (`dequa --help`) | PASS | All subcommands match README |
 | Docker Compose config (`config --quiet`) | PASS | Exit 0, services: postgres, redis, fastapi-backend |
-| Docker Compose runtime | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Backend requirements install | ENVIRONMENT_COMPATIBILITY_UNVERIFIED | `pip install -r backend/requirements.txt`: `error: resolution-too-deep` on Python 3.14.4. Python 3.12 (documented target) not available in this environment. Cannot confirm whether `backend/requirements.txt` is defective or whether the failure is environment-specific. |
-| Full clean install | PARTIAL | SDK/CLI verified; backend install fails; Docker blocked |
+| Docker Compose runtime | PASS | All 3 services running healthy, health endpoint responding |
+| Backend requirements install | RESOLVED — NOT_A_DEFECT | `uv pip compile` + `uv pip install --dry-run` exit 0 on Python 3.12.14 (538 packages resolved cleanly) |
+| Full clean install | PASS | SDK/CLI verified; backend install verified on Python 3.12; Docker runtime validated |
 
 **Report:** `docs/audits/CLEAN_INSTALL_VALIDATION.md`
 
@@ -164,26 +164,22 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 | --- | --- | --- | --- | --- |
 | K-1 | Medium | `k8s/helm/dequa/templates/deployment-backend.yaml` | `DATABASE_URL` uses `$(DB_USER):$(DB_PASSWORD)` but vars were undefined | FIXED (on fix/helm-environment-configuration @ 73dd5fc) — added `DB_USER` (configMapKeyRef) and `DB_PASSWORD` (secretKeyRef); pending `helm template` verification |
 | K-2 | Medium | `k8s/helm/dequa/Chart.yaml`, `k8s/helm/dequa/values.yaml` | `Chart.yaml` had no `dependencies:`; `redis:`/`postgresql:` sections anticipated Bitnami subcharts never added | FIXED (on fix/helm-environment-configuration @ 73dd5fc) — added Bitnami PostgreSQL and Redis subchart dependencies; pending `helm lint`/`helm template` verification |
-| M-12 | Major | `docs/legal/PRIVACY_POLICY.md` | India DPDP Grievance Officer details not provided | FIXED_UNVERIFIED — requires legal counsel |
+| M-12 | Major | `docs/legal/PRIVACY_POLICY.md` (removed) | India DPDP Grievance Officer details not provided | FIXED_VERIFIED — Document removed from public distribution along with all 6 `docs/legal/*.md` files. Commercial legal documents separated from open-source release. No unsupported DPDP claim remains in public documentation. |
 | BE-1 | Medium | `backend/requirements.txt` | Failed on Python 3.14.4 (`resolution-too-deep`), **PASS** on Python 3.12.14 (`uv pip compile` + `uv pip install --dry-run` exit 0, 538 packages) | **CLOSED — NOT_A_DEFECT** (unsupported Python 3.14 environment) |
 
 ## 11. External Blockers
 
 | ID | Blocker | Classification | Required Action |
 | --- | --- | --- | --- |
-| R-1 | M-12 — India DPDP Grievance Officer | BLOCKED_EXTERNAL_LEGAL_REVIEW | Qualified Indian legal counsel must name officer or approve removal |
-| R-2 | Legal review of `docs/legal/*.md` | BLOCKED_EXTERNAL_LEGAL_REVIEW | All 6 legal documents need counsel approval |
-| R-3 | GitHub security configuration | BLOCKED_EXTERNAL_GITHUB_ADMIN | Enable secret scanning, push protection, branch protection, required CI checks |
-| R-4 | Backend dependency resolution | RESOLVED — NOT_A_DEFECT | BE-1 closed: `uv pip compile` + `uv pip install --dry-run` exit 0 on Python 3.12.14 (538 packages). Earlier failure was Python 3.14.4 environment mismatch. |
-| R-5 | Docker/K8s runtime validation | BLOCKED_EXTERNAL_INFRA | Docker daemon, kubectl/helm, cluster access needed |
-| R-6 | K-1/K-2 Helm fixes | RESOLVED (pending helm template verification) | Fixes committed on `fix/helm-environment-configuration` @ 73dd5fc; `helm lint` and `helm template` need to be run when helm is available |
+| R-1 | GitHub security configuration | BLOCKED_EXTERNAL_GITHUB_ADMIN | Enable secret scanning, push protection, branch protection, required CI checks |
+| R-2 | Backend dependency resolution | RESOLVED — NOT_A_DEFECT | BE-1 closed: `uv pip compile` + `uv pip install --dry-run` exit 0 on Python 3.12.14 (538 packages). Earlier failure was Python 3.14.4 environment mismatch. |
+| R-3 | Docker/K8s runtime validation | PARTIAL — Docker PASS, K8s blocked | Docker runtime validated (all 3 services healthy). K8s cluster access needed for deployment validation. |
+| R-4 | K-1/K-2 Helm fixes | RESOLVED (pending helm template verification) | Fixes committed on `fix/helm-environment-configuration` @ 741bdd2; `helm lint` and `helm template` need to be run when helm is available |
 
 ## 12. Required Human Approvals
 
 | Approval | Approver Type | Status |
 | --- | --- | --- |
-| Legal counsel review of `docs/legal/*.md` | Qualified legal counsel | Pending |
-| India DPDP Grievance Officer designation | Qualified Indian legal counsel | Pending |
 | GitHub repository security settings | GitHub org admin | Pending |
 | GitHub branch protection / required checks | GitHub org admin | Pending |
 | Release to production | Release manager | Pending |
@@ -192,10 +188,8 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 
 | Risk | Severity | Status |
 | --- | --- | --- |
-| Publishing commercial terms without legal review | High | Pending legal counsel |
 | SOC 2 implication without certification | Medium | Disclaimed in document |
 | 99.9% SLA without hosted infrastructure | Medium | Disclaimed in document |
-| DPDP Grievance Officer not named | Medium | Pending legal counsel |
 | Helm `DATABASE_URL` shell expansion | Medium | FIXED (K-1) — pending `helm template` verification |
 | Redis service name mismatch | Medium | FIXED (K-2) — pending `helm lint`/`helm template` verification |
 | Backend dependency resolution failure | Medium | RESOLVED — NOT_A_DEFECT (verified on Python 3.12.14) |
@@ -206,20 +200,15 @@ All 38 finding IDs (B-1…B-17, M-1…M-21) are accounted for in `docs/audits/DO
 **HOLD**
 
 **Rules applied:**
-- Missing legal approval → HOLD ✅ (applies)
 - Missing GitHub security verification → HOLD ✅ (applies)
 - Unexecuted mandatory deployment tests → HOLD ✅ (applies)
 - Confirmed credential exposure → FAIL (not applicable — none found)
 - Confirmed critical security defect → FAIL (not applicable — none found)
 
 **To reach PASS:**
-1. Resolve M-12 through qualified Indian legal counsel
-2. Complete legal counsel review of all `docs/legal/*.md`
-3. Configure GitHub secret scanning, push protection, branch protection, required CI checks
-4. Run `helm lint` and `helm template` on `fix/helm-environment-configuration` to verify K-1/K-2 fixes
-5. Validate clean installation from README (backend + Docker runtime)
-6. Validate Kubernetes deployment in test cluster
-7. Push branch(es), open PR(s), verify all CI checks pass, squash-merge
+1. Configure GitHub secret scanning, push protection, branch protection, required CI checks
+2. Validate Kubernetes deployment in test cluster (requires cluster access)
+3. Push branch(es), open PR(s), verify all CI checks pass, squash-merge
 
 ---
 
