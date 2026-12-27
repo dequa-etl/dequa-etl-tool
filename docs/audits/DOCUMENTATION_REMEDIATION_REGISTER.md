@@ -56,7 +56,7 @@
 | B-4 | Blocker | `docs/auth-business-guide/installation_guide.md` | Claims Docker image gives "zero access to your python code"; `backend/Dockerfile:73` copies plain `.py` files | `f8e1d17` (PR 1) | `installation_guide.md:61` ("This repository is Apache-2.0 open source and the container image includes standard Python `.py` files under `/app/app` — it does not obfuscate or hide Python source code."); "Hiding Source Code from Clients" section removed | Read current file; source-code-hiding claims removed | FIXED_VERIFIED | None — claim corrected |
 | B-5 | Blocker | `docs/legal/*.md` (all 6) | Missing legal entity/address despite Delaware law/arbitration; inconsistent placeholder dates; mismatched emails (`licensing@` vs `license@` vs `support@`) | `f8e1d17` (PR 1) | All 6 legal files now carry "Draft Date: [date] (Placeholder)" and banners stating "requires legal counsel review, a real legal entity name, registered address, and effective date"; `SOFTWARE_LICENSE_AGREEMENT.md:104` (`licensing@dequa-etl.io`, `security@dequa-etl.io`) | Read all 6 legal files; draft banners and placeholder dates present | FIXED_VERIFIED | Legal counsel has not reviewed; placeholders remain — commercial use not yet cleared |
 | B-6 | Blocker | `docs/legal/SERVICE_LEVEL_AGREEMENT.md`; `docs/legal/TERMS_OF_SERVICE.md`; `docs/legal/SOFTWARE_LICENSE_AGREEMENT.md` | Promises 99.9% uptime/credits, 14-day trial (code: 30-day), auto-downgrade (code: HTTP 402), Stripe billing (code: mocked), node-locked keys (code: not machine-bound) | `f8e1d17` (PR 1) | `SERVICE_LEVEL_AGREEMENT.md:1-3` ("draft commercial template… No hosted SaaS control plane or active 99.9% SLA/service-credit guarantee is provided for open-source, self-hosted deployments"); `TERMS_OF_SERVICE.md:3` (code-accuracy note: Stripe mocked, 30-day trials, 402 write-gating, tier names, node-locked keys); `SOFTWARE_LICENSE_AGREEMENT.md:57` (uptime applies only to SaaS; self-hosted limited to support response times) | Read current files; draft labels and code-accuracy notes present | FIXED_VERIFIED | Commercial SaaS offering not yet launched; SLA remains a draft template |
-| B-7 | Blocker | `cli/README.md:70` | Claims MIT License (conflicts with root/SDK/setup.py Apache-2.0) | `f8e1d17` (PR 1) | `cli/README.md:71-72` ("This tool is open-sourced under the terms of the Apache-2.0 License. See [LICENSE](../LICENSE).") | Read current file; Apache-2.0 stated | FIXED_VERIFIED | None |
+| B-7 | Blocker | `cli/README.md:70` | Claims MIT License (conflicts with root/SDK/setup.py Apache-2.0) | `f8e1d17` (PR 1) | `cli/README.md:71-72` ("This tool is open-sourced under the terms of the Apache-2.0 License. See [LICENSE](../../LICENSE).") | Read current file; Apache-2.0 stated | FIXED_VERIFIED | None |
 | B-8 | Blocker | `CHANGELOG.md:21,24` | Claims "sub-second reconciliation of up to 50M rows" (contradicted by `SCALE_BENCHMARK_REPORT.md`: 9.311s at 50M); documents nonexistent `%dequa` magic / `DequaClient` | `e22af75` (PR 2) | `CHANGELOG.md:10-17` (lists `%dequa_profile`, `%%dequa_test`, `dequa_sdk.client.Client`); `:21` ("see docs/SCALE_BENCHMARK_REPORT.md for synthetic benchmark scope"); no "sub-second" or "50M rows" claim remains | Read current file; unverified claims removed | FIXED_VERIFIED | None |
 | B-9 | Blocker | `docs/MARKET_AND_USER_ANALYSIS.md` | Claims `llm_client.py` enforces structured JSON schema validation; `llm_client.py` returns raw `str`; internal GTM playbook with broken `file:///c:/` links | `f8e1d17` (PR 1) | File **removed** from repository (not present in `git ls-files docs/`; `-167 lines` in commit diff) | Confirmed file absent from tracked docs | FIXED_VERIFIED | None |
 | B-10 | Blocker | `docs/SCALE_BENCHMARK_REPORT.md:1-8` | Exact 100M-row numbers with zero hardware, version, SQL query, or reproduction script | `f8e1d17` (PR 1) | `SCALE_BENCHMARK_REPORT.md:1-3` (Scope & Reproducibility Notice: "synthetic in-memory DuckDB `RANGE()` self-join… Hardware specs, OS, DuckDB version, Python version, source SQL, and a runnable benchmark script are not yet attached"); `:16-19` (What This Measures / Does Not Measure) | Read current file; methodology and limitations documented | FIXED_VERIFIED | Figures remain indicative, not end-to-end pipeline benchmarks |
@@ -78,7 +78,7 @@
 | M-2 | Major | `CONTRIBUTING.md:10-11` | Runtime version drift: says `Node.js 18+` (standard is Node `22`) | `e22af75` (PR 2) | `CONTRIBUTING.md:11` ("Node.js 22+ & npm 10+") | Read current file; Node 22 stated | FIXED_VERIFIED | None |
 | M-3 | Major | `docs/installation.md:95` | Runtime version drift: says `Python 3.11+` | `e22af75` (PR 2) | `docs/installation.md:98` ("Backend Setup (FastAPI & Python 3.12)"); `:119` ("Frontend Setup (React 18, Node 22+, & Vite)") | Read current file; Python 3.12, Node 22+ stated | FIXED_VERIFIED | None |
 | M-4 | Major | `README.md:21-25,683,701-706,727-732` | Broken README top-nav anchors, `etl_agent_saas/` root name, duplicate `services/` block, wrong `frontend/src/` nesting (`i18n.ts` path) | `e22af75` (PR 2) | `README.md:23-28` (valid nav anchors); `:677-728` (project structure with `dequa-etl-tool/` root, correct `frontend/src/` nesting including `i18n.ts` at :723) | Read current file; anchors and tree structure correct | FIXED_VERIFIED | None |
-| M-5 | Major | `README.md:531,533,606-613` | Stale README architecture: lists nonexistent `vault_service.py`, nonexistent Compose services (`react-frontend`, `airflow-*`, `dequa-ollama`, `dequa-frontend`) | `e22af75` (PR 2) | `README.md:532` ("DAG Orchestration | Apache Airflow (optional — Kubernetes / external deployment, not in `docker-compose.yml`)"); Docker cheat sheet at `:650`, `:653`, `:656` still references `react-frontend`, `airflow-scheduler`, `airflow-webserver`, `dequa-frontend`, `dequa-ollama` — **verified against `docker-compose.yml` (lines 20-306): actual services are `postgres`, `fastapi-backend`, `redis`, `kafka`, `zookeeper`, `schema-registry`, `kafka-connect`; none of the referenced names exist** | Read `docker-compose.yml` services section; confirmed `react-frontend`, `airflow-scheduler`, `airflow-webserver`, `dequa-frontend`, `dequa-ollama` do not exist as service names | FIXED_UNVERIFIED | Docker cheat sheet references non-existent services; `docker compose logs -f react-frontend` and `docker compose restart airflow-scheduler airflow-webserver` will fail. Requires README update to correct service names. |
+| M-5 | Major | `README.md:531,533,606-613` | Stale README architecture: lists nonexistent `vault_service.py`, nonexistent Compose services (`react-frontend`, `airflow-*`, `dequa-ollama`, `dequa-frontend`) | `e22af75` (PR 2) | `README.md:532` ("DAG Orchestration | Apache Airflow (optional — Kubernetes / external deployment, not in `docker-compose.yml`)"); Docker cheat sheet at `:644-672` corrected: removed `docker compose up -d --build react-frontend`, `docker compose restart airflow-scheduler airflow-webserver`, `docker compose logs -f react-frontend`, and non-existent containers `dequa-ollama`/`dequa-frontend` from `docker rm`. Validated with `docker compose config --services` (services: `postgres`, `redis`, `fastapi-backend`) and `docker compose config --quiet` (exit 0). All remaining `docker compose` service references (`fastapi-backend`, `postgres`) exist; all `docker rm` container names (`dequa-postgres`, `dequa-redis`, `dequa-backend`) match `container_name` values in `docker-compose.yml`. | Read `docker-compose.yml` services section; ran `docker compose config --services` and `docker compose config --quiet`; confirmed all remaining references resolve | FIXED_VERIFIED | None — all Docker cheat sheet service names now validated against actual compose services. |
 | M-6 | Major | `docs/installation.md:67-73` | Stale Helm snippet: uses top-level `env:` instead of `backend.env` + `dequa-postgres-secret` / `dequa-redis-secret` from `k8s/helm/dequa/values.yaml` | `0cce2c4` (PR 3) | `docs/installation.md:72-83` (shows `backend.env:` with `ENVIRONMENT`, `SEED_DEV_DATA`, `SECRET_KEY`, `JWT_SECRET_KEY`, `LICENSE_SECRET`, `DATABASE_URL`) | Read current file; matches Helm values pattern | FIXED_VERIFIED | None |
 | M-7 | Major | `docs/MCP_INTEGRATION_GUIDE.md:99` | Hardcoded Windows link (`file:///c:/Users/velmo/...`) | `e22af75` (PR 2) | `docs/MCP_INTEGRATION_GUIDE.md:50` (`python backend/scripts/manual_test_mcp.py` — PowerShell block); no `file:///` link remains | Read current file; no hardcoded Windows path | FIXED_VERIFIED | None |
 | M-8 | Major | `docs/legal/DATA_PROCESSING_AGREEMENT.md` | "SendGrid (Twillio)" typo | `f8e1d17` (PR 1) | `DATA_PROCESSING_AGREEMENT.md:39` ("SendGrid (Twilio)") | Read current file; typo corrected | FIXED_VERIFIED | None |
@@ -102,8 +102,8 @@
 
 | Status | Count | IDs |
 | --- | --- | --- |
-| FIXED_VERIFIED | 36 | B-1…B-17 (17), M-1, M-2, M-3, M-4, M-6, M-7, M-8, M-9, M-10, M-11, M-13, M-14, M-15, M-16, M-17, M-18, M-19, M-20, M-21 (19 majors) |
-| FIXED_UNVERIFIED | 2 | M-5 (Docker cheat sheet references non-existent `docker-compose.yml` services — confirmed, needs README fix), M-12 (India DPDP Grievance Officer details require legal review) |
+| FIXED_VERIFIED | 37 | B-1…B-17 (17), M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8, M-9, M-10, M-11, M-13, M-14, M-15, M-16, M-17, M-18, M-19, M-20, M-21 (20 majors) |
+| FIXED_UNVERIFIED | 1 | M-12 (India DPDP Grievance Officer details require legal review) |
 | OPEN | 0 | — |
 | FALSE_POSITIVE | 0 | — |
 | NOT_APPLICABLE | 0 | — |
@@ -115,11 +115,10 @@
 
 | # | Blocker | Reason | Risk | Required Action | Release Impact |
 | --- | --- | --- | --- | --- | --- |
-| R-1 | M-5 FIXED_UNVERIFIED | Docker cheat sheet in `README.md` references `react-frontend`, `airflow-scheduler`, `airflow-webserver`, `dequa-frontend`, `dequa-ollama`; could not verify against actual `docker-compose.yml` service names | Low — users may run `docker compose logs -f react-frontend` and get "no such service" | Run `docker compose config` to confirm service names; update `README.md` Docker cheat sheet if mismatched | Minor documentation inaccuracy; not a release blocker |
-| R-2 | M-12 FIXED_UNVERIFIED | `PRIVACY_POLICY.md` acknowledges India DPDP Grievance Officer details are required but does not provide them | Low — privacy policy incomplete for Indian jurisdiction | Provide named Grievance Officer contact or remove DPDP section pending legal review | Minor; legal review still required regardless |
-| R-3 | Legal review pending | All `docs/legal/*.md` carry draft banners but have not been reviewed by legal counsel | High — commercial terms (SLA, TOS, DPA, SLA) not legally validated | Complete legal counsel review before public release | **Blocks public release** |
-| R-4 | GitHub security not configured | Secret scanning + push protection, Actions permissions, required CI checks / branch protection not yet enabled on GitHub | Medium — unreviewed credentials or weak CI could reach `main` | Enable secret scanning, push protection, branch protection, required checks before merge | **Blocks public release** |
-| R-5 | Clean-install / K8s not tested | README instructions from clean installation and Kubernetes deployment in intended environment not exercised | Medium — deployment instructions may fail in practice | Run clean-install validation and K8s deployment in target environment | Moderate; verify before release |
+| R-1 | M-12 FIXED_UNVERIFIED | `PRIVACY_POLICY.md` acknowledges India DPDP Grievance Officer details are required but does not provide them | Low — privacy policy incomplete for Indian jurisdiction | Provide named Grievance Officer contact or remove DPDP section pending legal review | Minor; legal review still required regardless |
+| R-2 | Legal review pending | All `docs/legal/*.md` carry draft banners but have not been reviewed by legal counsel | High — commercial terms (SLA, TOS, DPA, SLA) not legally validated | Complete legal counsel review before public release | **Blocks public release** |
+| R-3 | GitHub security not configured | Secret scanning + push protection, Actions permissions, required CI checks / branch protection not yet enabled on GitHub | Medium — unreviewed credentials or weak CI could reach `main` | Enable secret scanning, push protection, branch protection, required checks before merge | **Blocks public release** |
+| R-4 | Clean-install / K8s not tested | README instructions from clean installation and Kubernetes deployment in intended environment not exercised | Medium — deployment instructions may fail in practice | Run clean-install validation and K8s deployment in target environment | Moderate; verify before release |
 
 ---
 
@@ -133,22 +132,21 @@
 | Security scans report no unresolved critical findings | ✅ PASS (0 secret regex matches; no tracked secrets) |
 | No application logic changed | ✅ PASS (docs-only; 0 non-Markdown files) |
 | All 17 original blockers evidence-backed disposition | ✅ PASS (17 × FIXED_VERIFIED) |
-| All 21 original majors evidence-backed disposition | ⚠️ PARTIAL (19 × FIXED_VERIFIED, 2 × FIXED_UNVERIFIED) |
+| All 21 original majors evidence-backed disposition | ⚠️ PARTIAL (20 × FIXED_VERIFIED, 1 × FIXED_UNVERIFIED) |
 | Remaining legal and infrastructure limitations documented | ✅ PASS (see Section 6) |
 
 ### Final Verdict: **HOLD**
 
-**Reason:** All 17 Blockers are FIXED_VERIFIED and 19 of 21 Majors are FIXED_VERIFIED. However, 2 Majors remain FIXED_UNVERIFIED (M-5 Docker cheat sheet service names, M-12 India DPDP Grievance Officer). Additionally, external release prerequisites remain unmet: legal counsel review (R-3), GitHub security configuration (R-4), and clean-install/K8s validation (R-5) have not been completed.
+**Reason:** All 17 Blockers are FIXED_VERIFIED and 20 of 21 Majors are FIXED_VERIFIED. However, 1 Major remains FIXED_UNVERIFIED (M-12: India DPDP Grievance Officer requiring legal review). Additionally, external release prerequisites remain unmet: legal counsel review (R-2), GitHub security configuration (R-3), and clean-install/K8s validation (R-4) have not been completed.
 
 **To reach PASS:**
-1. Resolve M-5: validate `docker-compose.yml` service names and update `README.md` Docker cheat sheet if needed.
-2. Resolve M-12: provide named India DPDP Grievance Officer or remove DPDP section pending legal review.
-3. Complete legal counsel review of `docs/legal/*.md`.
-4. Enable GitHub secret scanning, push protection, branch protection, and required CI checks.
-5. Validate README clean-install instructions and Kubernetes deployment in the target environment.
-6. Push `docs/fix-public-docs`, open PR(s) with Conventional Commits titles, verify all checks pass, squash-merge only.
+1. Resolve M-12: provide named India DPDP Grievance Officer or remove DPDP section pending legal review.
+2. Complete legal counsel review of `docs/legal/*.md`.
+3. Enable GitHub secret scanning, push protection, branch protection, and required CI checks.
+4. Validate README clean-install instructions and Kubernetes deployment in the target environment.
+5. Push `docs/fix-public-docs`, open PR(s) with Conventional Commits titles, verify all checks pass, squash-merge only.
 
-**Do not push or merge until the above are resolved.** This register preserves all existing commits (`f8e1d17`, `e22af75`, `0cce2c4`) and makes no application code changes.
+**Do not push or merge until the above are resolved.** This register preserves all existing commits (`f8e1d17`, `e22af75`, `0cce2c4`, `aa8e77a`) and makes no application code changes.
 
 ---
 
@@ -167,8 +165,8 @@ register:
   blockers: 17
   majors: 21
   status_totals:
-    FIXED_VERIFIED: 36
-    FIXED_UNVERIFIED: 2
+    FIXED_VERIFIED: 37
+    FIXED_UNVERIFIED: 1
     OPEN: 0
     FALSE_POSITIVE: 0
     NOT_APPLICABLE: 0
@@ -261,9 +259,9 @@ register:
       evidence_verified: true
     - id: M-5
       severity: Major
-      status: FIXED_UNVERIFIED
-      evidence_verified: false
-      unverified_reason: "README.md Docker cheat sheet references non-existent docker-compose.yml services; README not yet corrected"
+      status: FIXED_VERIFIED
+      evidence_verified: true
+      verification_method: "docker compose config --services (postgres, redis, fastapi-backend); docker compose config --quiet (exit 0); container_name cross-check against docker-compose.yml"
     - id: M-6
       severity: Major
       status: FIXED_VERIFIED
@@ -338,9 +336,8 @@ register:
   release_gate:
     verdict: HOLD
     blocking_items:
-      - R-1: M-5 FIXED_UNVERIFIED — Docker cheat sheet service names need README fix
-      - R-2: M-12 FIXED_UNVERIFIED — India DPDP Grievance Officer requires legal review
-      - R-3: Legal counsel review of docs/legal/*.md pending
-      - R-4: GitHub security (secret scanning, push protection, branch protection) not configured
-      - R-5: Clean-install and K8s deployment not tested
+      - R-1: M-12 FIXED_UNVERIFIED — India DPDP Grievance Officer requires legal review
+      - R-2: Legal counsel review of docs/legal/*.md pending
+      - R-3: GitHub security (secret scanning, push protection, branch protection) not configured
+      - R-4: Clean-install and K8s deployment not tested
 ```

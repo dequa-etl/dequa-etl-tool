@@ -647,20 +647,15 @@ curl -X POST http://localhost:8000/api/v1/setup/seed-demo
 # Rebuild a single service
 docker compose up -d --build && docker compose up -d
 docker compose up -d --build fastapi-backend
-docker compose up -d --build react-frontend
-
-# Restart Airflow DAG scanner
-docker compose restart airflow-scheduler airflow-webserver
 
 # Remove conflicting containers
-docker rm -f dequa-postgres dequa-ollama dequa-redis dequa-backend dequa-frontend
+docker rm -f dequa-postgres dequa-redis dequa-backend
 
 # Full reset (drops all volumes / data)
 docker compose down -v && docker compose up -d
 
 # Follow logs
 docker compose logs -f fastapi-backend
-docker compose logs -f react-frontend
 docker compose logs -f          # all services
 
 # Shell access
