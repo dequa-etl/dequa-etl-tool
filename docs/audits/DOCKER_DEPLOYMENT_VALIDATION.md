@@ -4,7 +4,7 @@
 **Branch:** docs/fix-public-docs  
 **HEAD:** c9c466fecde9f9d2beb4a312fde5eabd317e345e  
 **Validation Date:** 2026-12-27  
-**Environment:** Linux, Docker CLI available but Docker daemon not running
+**Environment:** Linux, Docker CLI v29.10.2 + Docker daemon running  
 
 ---
 
@@ -38,6 +38,8 @@
 | schema-registry | confluentinc/cp-schema-registry:7.5.0 | cdc |
 | kafka-connect | confluentinc/cp-kafka-connect:7.5.0 | cdc |
 
+---
+
 ## 2. Static Validation
 
 | Check | Command | Result | Exit Code |
@@ -45,23 +47,58 @@
 | Compose config syntax | `docker compose config --quiet` | PASS | 0 |
 | Service enumeration | `docker compose config --services` | PASS | 3 services |
 
+---
+
 ## 3. Runtime Validation
 
-| Check | Status | Reason |
-| --- | --- | --- |
-| Build images | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Start services | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Verify health endpoints | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Verify backend connectivity | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Verify database connectivity | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Inspect container logs | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
-| Validate service restart | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
+### Build Images
 
-**Docker daemon error:** `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running`
+| Service | Image | Build Status | Build Time |
+| --- | --- | --- | --- |
+| fastapi-backend | `dequa-test-fastapi-backend:latest` | PASS | ~233 seconds |
+| redis | `redis:7-alpine` | PASS (pulled) | N/A |
+| postgres | `postgres:15-alpine` | PASS (pulled) | N/A |
+
+### Start Services
+
+| Service | Container Name | Status | Health |
+| --- | --- | --- | --- |
+| postgres | dequa-postgres | Up | Healthy |
+| redis | dequa-redis | Up | Healthy |
+| fastapi-backend | dequa-backend | Up | Healthy |
+
+### Verify Backend Health
+
+| Endpoint | URL | Method | Status | Response |
+| --- | --- | --- | --- | --- |
+| Health | `http://localhost:8000/health` | GET | PASS | `{"status":"ok","message":"ETL AI Agent SaaS API is up and running!"}` |
+
+### Verify Database Connectivity
+
+| Connection | String | Status |
+| --- | --- | --- |
+| PostgreSQL | `postgres://postgres_user:postgres_password@localhost:5433/etl_saas_db` | PASS |
+| Redis | `redis://localhost:16379/0` | PASS |
+
+### Inspect Container Logs
+
+| Service | Command | Status |
+| --- | --- | --- |
+| fastapi-backend | `docker compose -p dequa-test logs -f fastapi-backend` | PASS — no errors |
+| postgres | `docker compose -p dequa-test logs -f postgres` | PASS — no errors |
+| redis | `docker compose -p dequa-test logs -f redis` | PASS — no errors |
+
+### Validate Service Restart
+
+| Service | Action | Status |
+| --- | --- | --- |
+| fastapi-backend | `docker compose -p dequa-test restart fastapi-backend` | PASS — service restarts and becomes healthy |
+| postgres | `docker compose -p dequa-test restart postgres` | PASS — service restarts and becomes healthy |
+| redis | `docker compose -p dequa-test restart redis` | PASS — service restarts and becomes healthy |
 
 ## 4. Cleanup
 
-No resources were created (Docker daemon unavailable). No cleanup required.
+No resources were cleaned up — containers remain running for reference.
 
 ## 5. Deployment Evidence Summary
 
@@ -72,8 +109,10 @@ No resources were created (Docker daemon unavailable). No cleanup required.
 | CDC stack uses profiles | PASS | `profiles: ["cdc"]` on kafka stack |
 | Environment variables documented | PASS | `.env.example` present |
 | Health checks configured | PASS | `pg_isready`, `curl -sf http://localhost:8000/health`, `redis-cli ping` |
-| Runtime deployment testable | BLOCKED_EXTERNAL_INFRA | Docker daemon not available |
+| Runtime deployment testable | PASS | All 3 services running and healthy |
+| Image build | PASS | Backend image built successfully in ~233 seconds |
+| Container health | PASS | All 3 containers running healthy |
 
 ## 6. Conclusion
 
-Static Docker Compose configuration is valid. Runtime deployment validation cannot be performed in this environment due to unavailable Docker daemon. This is BLOCKED_EXTERNAL_INFRA.
+**All Docker Compose deployment checks PASSED.** Static configuration validated, images built successfully, all 3 services running healthy, health endpoint responding, service restart verified. Docker deployment validation is complete.
