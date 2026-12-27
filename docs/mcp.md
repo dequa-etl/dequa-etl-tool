@@ -1,72 +1,79 @@
 # Model Context Protocol (MCP) Guide
 
-Dequa ETL includes a native **Model Context Protocol (MCP)** server that enables AI agents, Claude Desktop, Cursor, and custom LLM orchestrations to directly inspect databases, detect schema drift, synthesize validation rules, and execute approved reconciliation strategies.
+> **Canonical Reference:** See [**MCP Integration Guide**](MCP_INTEGRATION_GUIDE.md) for the full v2 `dequa.*` tool catalog, RBAC roles, and mandatory simulation/approval gates.
+
+Dequa ETL includes a native **Model Context Protocol (MCP)** server (`python -m app.mcp.cli --transport stdio`) that enables AI agents, Claude Desktop, Cursor, and VS Code to inspect databases, detect schema drift, prepare reconciliation strategies, and execute approved actions.
 
 ---
 
-## 🛠️ Available MCP Tools
+## 🛠️ Core MCP Tools
 
-| Tool Name | Parameters | Description |
-|---|---|---|
-| `dequa_list_connections` | `tenant_id` (optional) | Returns all configured database endpoints, status, and driver types. |
-| `dequa_detect_schema_drift` | `connection_id`, `schema_name` | Compares current database catalog against baseline contracts to identify added, dropped, or modified columns. |
-| `dequa_prepare_reconciliation_strategy` | `source_conn`, `target_conn`, `table` | Analyzes dataset size and column cardinality to formulate an optimal reconciliation plan (DuckDB vs Hash vs Spark). |
-| `dequa_execute_approved_strategy` | `strategy_id`, `dry_run` | Triggers the compiled reconciliation strategy and returns structured match metrics and error clusters. |
-| `dequa_get_strategy_history` | `limit` (default: 10) | Retrieves recent reconciliation results, execution durations, and match rates. |
+| Tool Name | Key Parameters | Description |
+| --- | --- | --- |
+| `dequa.list_connections` | `tenant_id` (optional) | Returns configured database connections, status, and driver types. |
+| `dequa.detect_schema_drift` | `connection_id`, `table_name` | Compares current database schema against baseline snapshots/contracts. |
+| `dequa.prepare_strategy` | `source_connection_id`, `target_connection_id`, `source_table`, `target_table`, `preferred_keys`, `tenant_id` | Analyzes source/target tables to prepare a reconciliation strategy. |
+| `dequa.simulate_strategy` | `strategy_id` | Simulates the strategy before approval (required before execution). |
+| `dequa.approve_strategy` | `strategy_id` | Approves a simulated strategy for execution. |
+| `dequa.execute_strategy` | `strategy_id`, `approved` | Executes an approved strategy and returns match metrics and audit trail. |
+| `dequa.get_strategy_history` | `limit` (default: 10) | Retrieves recent reconciliation strategies and execution history. |
 
 ---
 
 ## ⚙️ Client Integration Setup
 
-### 1. Claude Desktop Integration
-
-Add to your `claude_desktop_config.json`:
+### 1. Claude Desktop (`claude_desktop_config.json`)
 
 ```json
 {
   "mcpServers": {
     "dequa-etl": {
       "command": "python",
-      "args": ["-m", "app.mcp.cli"],
+      "args": ["-m", "app.mcp.cli", "--transport", "stdio"],
       "cwd": "/path/to/Dequa-ETL-Tool/backend",
       "env": {
-        "DATABASE_URL": "postgresql+psycopg2://postgres_user:postgres_pass@localhost:5433/etl_saas_db",
-        "API_V1_STR": "/api/v1"
+        "PYTHONPATH": "/path/to/Dequa-ETL-Tool/backend",
+        "DATABASE_URL": "postgresql+psycopg2://postgres_user:<your-password>@localhost:5433/etl_saas_db",
+        "SECRET_KEY": "<your-dev-secret-key>"
       }
     }
   }
 }
 ```
 
-### 2. Cursor IDE Integration
-
-Add to `.cursor/mcp.json`:
+### 2. Cursor IDE (`.cursor/mcp.json`)
 
 ```json
 {
   "mcpServers": {
     "dequa-etl": {
       "command": "python",
-      "args": ["-m", "app.mcp.cli"],
-      "cwd": "/path/to/Dequa-ETL-Tool/backend",
+      "args": ["-m", "app.mcp.cli", "--transport", "stdio"],
+      "cwd": "${workspaceFolder}/backend",
       "env": {
-        "DATABASE_URL": "postgresql+psycopg2://postgres_user:postgres_pass@localhost:5433/etl_saas_db"
+        "PYTHONPATH": "${workspaceFolder}/backend",
+        "DATABASE_URL": "postgresql+psycopg2://postgres_user:<your-password>@localhost:5433/etl_saas_db",
+        "SECRET_KEY": "<your-dev-secret-key>"
       }
     }
   }
 }
 ```
 
-### 3. VS Code (Cline / Roo-Code / Antigravity)
-
-Add to `.vscode/mcp.json`:
+### 3. VS Code (`.vscode/mcp.json`)
 
 ```json
 {
   "servers": {
     "dequa-etl": {
       "command": "python",
-      "args": ["-m", "backend.app.mcp_server"]
+      "args": ["-m", "app.mcp.cli", "--transport", "stdio"],
+      "cwd": "${workspaceFolder}/backend",
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/backend",
+        "DATABASE_URL": "postgresql+psycopg2://postgres_user:<your-password>@localhost:5433/etl_saas_db",
+        "SECRET_KEY": "<your-dev-secret-key>"
+      }
     }
   }
 }
@@ -76,8 +83,4 @@ Add to `.vscode/mcp.json`:
 
 ## 💡 Example Prompt for AI Agents
 
-Once connected, you can interact with Dequa ETL naturally via your favorite AI assistant:
-
-> *"Check my PostgreSQL source against Snowflake target for `public.customers`. If you find schema drift or value mismatches, prepare a reconciliation strategy and show me the clusters causing the discrepancy."*
-
-The AI agent will call `dequa_detect_schema_drift`, evaluate the table geometry, formulate a plan using `dequa_prepare_reconciliation_strategy`, and present actionable remediation advice.
+> *"Check my PostgreSQL source against Snowflake target for `public.customers`. If you find schema drift or value mismatches, prepare a reconciliation strategy, simulate it, and wait for my approval before executing."*

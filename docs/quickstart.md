@@ -6,11 +6,13 @@ Welcome to Dequa ETL! This guide walks you through your first automated reconcil
 
 ## ⚡ 1. Log In to the Platform
 
-1. Launch Dequa via Docker Compose (`docker compose up -d`).
+1. Copy environment config and launch Dequa via Docker Compose:
+   ```bash
+   cp .env.example .env
+   docker compose up -d
+   ```
 2. Navigate to [http://localhost:3000](http://localhost:3000).
-3. Log in with the pre-seeded admin account:
-   - **Email:** `admin@dequa.com`
-   - **Password:** `Admin123!`
+3. With default `SEED_DEV_DATA=false`, complete the **First-Boot Setup Wizard** to create your admin account (or set `SEED_DEV_DATA=true` in `.env` before first boot for dev demo accounts).
 
 ---
 
@@ -51,24 +53,27 @@ When mismatches or anomalies are detected:
 
 ## 📊 5. Run Validation from Python SDK
 
+```bash
+pip install dequa-sdk
+```
+
 ```python
 import pandas as pd
 from dequa_sdk import validate
 
-# Load your source and target dataframes
-df_source = pd.read_csv("test_files/sales/customers.csv")
-df_target = pd.read_csv("test_files/sales/customers.csv")
+# Load your dataframe
+df_source = pd.read_csv("customers.csv")
 
-# Run inline assertion checks
+# Run inline assertion checks (supported syntax: not_null, min_value, max_value, unique, regex)
 result = validate(
     df=df_source,
     rules=[
-        "id is not null",
-        "email is not null",
-        "status in ('ACTIVE', 'PENDING')"
+        "not_null(id)",
+        "not_null(email)",
+        "regex(status, '^(ACTIVE|PENDING)$')",
     ],
-    dataset_name="customer_master"
+    dataset_name="customer_master",
 )
 
-print(f"Pass Rate: {result.pass_rate}%")
+print(f"Pass Rate: {result.pass_rate}% (success={result.is_success})")
 ```

@@ -14,7 +14,8 @@
 <!-- Describe tests added or steps taken to verify correctness. -->
 
 ## 📝 Checklist
-- [ ] My code follows the project's style guidelines (`PEP 8`, `ESLint`).
+- [ ] PR title follows Conventional Commits with a lowercase subject (`feat:`, `fix:`, `docs:`, `chore:`).
+- [ ] My code follows the project's style guidelines (`flake8`, `ESLint`, `npx tsc --noEmit`).
 - [ ] I have added tests for my changes.
 - [ ] I have updated relevant documentation.
 - [ ] All CI tests pass locally.
