@@ -33,26 +33,29 @@ python -m dequa_sdk.verify_install
 
 ## 🚀 Quick Usage
 
-### 1. Vectorized In-Memory DataFrame Reconciliation
+### 1. Inline DataFrame Quality Validation
 
 ```python
 import pandas as pd
-from dequa_sdk import validate
+from dequa_sdk import validate, QuarantineRouter
 
-source_df = pd.read_csv("bronze_orders.csv")
-target_df = pd.read_csv("gold_orders.csv")
+df = pd.read_csv("gold_orders.csv")
 
-# Run zero-config reconciliation
 report = validate(
-    source=source_df,
-    target=target_df,
-    key_columns=["order_id"],
-    compare_columns=["amount", "status"]
+    df=df,
+    rules=[
+        "not_null(order_id)",
+        "min_value(amount, 0.01)",
+        "unique(order_id)",
+    ],
+    dataset_name="gold_orders",
+    on_failure="warn",  # "warn" or "raise"
 )
 
-print(report.summary())
-if report.has_discrepancies():
-    print("Mismatched records found:", report.value_mismatches)
+print(f"Pass rate: {report.pass_rate}% (success={report.is_success})")
+if not report.is_success:
+    clean_df, quarantined_df = QuarantineRouter.route(df, report)
+    print(f"Quarantined rows: {len(quarantined_df)}")
 ```
 
 ---

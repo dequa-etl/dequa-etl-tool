@@ -3,3 +3,5 @@
 ed86670ea98044bd270e411929dd7693f4ef026e:docs/Dequa ETL — Feature Roadmap.html:sourcegraph-access-token:3
 # 2. GCS service_account JSON form input placeholder ("project_id": "my-project").
 ed86670ea98044bd270e411929dd7693f4ef026e:frontend/src/components/DataConnections.tsx:private-key:2562
+# 3. Audit report header recording git HEAD commit SHA matched sourcegraph-access-token.
+7ac3cb3fc805bb52308a5eaf9b4d83a0fdbd2dc7:docs/audits/GIT_HISTORY_SECRET_AUDIT.md:sourcegraph-access-token:5

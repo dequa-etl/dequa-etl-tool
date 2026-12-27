@@ -11,14 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Unified Enterprise Design System:** Consolidated all 196 metrics cards to the flagship `StandardMetricsCard` featuring responsive Catmull-Rom SVG sparkline waves, high-contrast glow badges, and domain-specific Lucide icons.
-- **Model Context Protocol (MCP) Server v2:** Exposes native tools (`dequa_list_connections`, `dequa_detect_schema_drift`, `dequa_prepare_reconciliation_strategy`, `dequa_execute_approved_strategy`) for Claude Desktop, Cursor, and custom agent integration.
+- **Model Context Protocol (MCP) Server v2:** Exposes native v2 tools (`dequa.list_connections`, `dequa.detect_schema_drift`, `dequa.prepare_strategy`, `dequa.simulate_strategy`, `dequa.approve_strategy`, `dequa.execute_strategy`, and domain namespaces) for Claude Desktop, Cursor, VS Code, and custom agent integration.
 - **Full Data Contracts Studio:** Multi-layer contracts governance with GitOps versioning and automated CI/CD PR blocking gates.
 - **Autonomous Self-Healing:** Heuristic and LLM-assisted SQL formatting rule generation for automated pipeline error remediation.
-- **Python SDK Enhancements:** Added Jupyter Notebook `%dequa` magic command and programmatic reconciliation client (`dequa_sdk.client.DequaClient`).
+- **Python SDK Enhancements:** Added Jupyter Notebook magics (`%dequa_profile`, `%%dequa_test`) and programmatic reconciliation client (`dequa_sdk.client.Client`).
 
 ### Changed
 - Standardized all tabular interfaces with configurable pagination (5, 10, 25, 50 rows per page), record range bounds clamping, and light/dark theme parity.
-- Upgraded FastAPI backend to use DuckDB 0.10+ analytical kernel for ultra-low latency sub-second reconciliation of up to 50M rows.
+- Upgraded FastAPI backend to use DuckDB analytical execution for in-memory reconciliation (see [docs/SCALE_BENCHMARK_REPORT.md](docs/SCALE_BENCHMARK_REPORT.md) for synthetic benchmark scope).
 - Replaced plaintext passwords in IaC configurations with dynamic environment variable expansion.
 
 ### Fixed

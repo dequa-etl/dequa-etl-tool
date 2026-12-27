@@ -7,8 +7,8 @@ Thank you for your interest in contributing to **Dequa ETL**! We welcome contrib
 ## 🛠️ Development Setup
 
 ### Prerequisites
-- **Python 3.11+**
-- **Node.js 18+** & **npm 9+**
+- **Python 3.12** (backend & CI; `dequa_sdk` supports `3.11–3.13` / `>=3.9`)
+- **Node.js 22+** & **npm 10+**
 - **Docker & Docker Compose**
 - **Git**
 
@@ -23,7 +23,7 @@ cd dequa-etl-tool
 cp .env.example .env
 docker compose up -d --build
 ```
-- **Web App & API**: [http://localhost:3000](http://localhost:3000) ([API Docs](http://localhost:3000/docs))
+- **Web App & API**: [http://localhost:3000](http://localhost:3000) ([API Docs](http://localhost:3000/api/docs))
 
 ### 3. Local Development (Backend + Frontend)
 
@@ -43,7 +43,7 @@ uvicorn app.main:app --reload --port 8000
 #### Frontend Setup
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -60,23 +60,23 @@ npm run dev
 4. **Run linters and tests**:
    ```bash
    # Backend tests
-   pytest backend/tests/
+   cd backend && python -m pytest --tb=short
 
-   # Frontend tests
-   cd frontend && npm test
+   # Frontend checks (lint, type-check, build)
+   cd frontend && npm run lint && npx tsc --noEmit && npm run build
    ```
-5. **Commit your changes** with clear commit messages following conventional commits:
+5. **Commit and title PRs** using Conventional Commits (lowercase subject, enforced by `.github/workflows/pr-governance.yml`):
    ```bash
    git commit -m "feat(connectors): add DuckDB lakehouse connector"
    ```
-6. **Push to your fork** and open a **Pull Request**.
+6. **Push to your fork** and open a **Pull Request** (merged via squash merge).
 
 ---
 
 ## 📋 Code Style & Standards
 
-- **Python**: PEP 8 standards, formatted with `black` and `ruff`. Type hints encouraged.
-- **JavaScript/React**: ES6+ modules, clean hooks, Tailwind/Vanilla CSS components.
+- **Python**: PEP 8 standards, linted with `flake8` (matching `.github/workflows/deploy.yml`). Type hints encouraged.
+- **TypeScript/React**: ES6+ modules, clean hooks, Tailwind CSS components; passes `npm run lint`, `npx tsc --noEmit`, and `npm run build`.
 - **Documentation**: Update `README.md` or docs for any new CLI commands, API endpoints, or database connectors.
 
 ---

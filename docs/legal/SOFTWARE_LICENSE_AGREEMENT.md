@@ -1,6 +1,8 @@
-# Dequa ETL — Software License Agreement
+# Dequa ETL — Software License Agreement (Draft Template)
 
-**Last Updated: July 10, 2026**
+> **Open-Source Scope Notice:** This repository (`dequa-etl/dequa-etl-tool`) is licensed solely under the root [**Apache-2.0 License**](../../LICENSE). The draft terms below apply **only** to separately distributed proprietary Enterprise artifacts or commercial agreements executed with an incorporated legal entity. **This document is a draft template — not a binding agreement — and requires legal counsel review, a real legal entity name, registered address, and effective date before commercial use.**
+
+**Draft Date: July 10, 2026 (Placeholder)**
 
 This Software License Agreement ("Agreement") governs the on-premise, self-hosted deployment of the Dequa ETL platform (the "Software"). It applies whenever Dequa ETL is installed and run on Customer-controlled infrastructure under a license key, as distinct from the cloud-hosted SaaS subscription covered by the [Terms of Service](TERMS_OF_SERVICE.md). Where a signed Order Form or enterprise agreement conflicts with this Agreement, the signed agreement controls.
 

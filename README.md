@@ -21,11 +21,11 @@
 
 <p align="center">
   <a href="#-quickstart-in-1-minute">Quickstart</a> •
-  <a href="#-python-sdk--self-test">Python SDK & Test</a> •
-  <a href="#-key-features">Key Features</a> •
+  <a href="#option-b-python-sdk--1-command-self-test">Python SDK & Test</a> •
+  <a href="#feature-pages">Feature Pages</a> •
   <a href="#-workflow-hubs">Workflow Hubs</a> •
-  <a href="#-community-vs-enterprise">Community vs Enterprise</a> •
-  <a href="#-contributing">Contributing</a>
+  <a href="#-community-open-source-vs-enterprise">Community vs Enterprise</a> •
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 ---
@@ -50,7 +50,7 @@ docker compose up -d
 
 Open your browser:
 - 🌐 **Web App (React Dashboard)**: [http://localhost:3000](http://localhost:3000)
-- ⚙️ **FastAPI Interactive API Docs**: [http://localhost:3000/docs](http://localhost:3000/docs)
+- ⚙️ **FastAPI Interactive API Docs**: [http://localhost:3000/api/docs](http://localhost:3000/api/docs)
 
 ---
 
@@ -69,7 +69,7 @@ python -m dequa_sdk.verify_install
 ```python
 # 3. Use in your ETL pipeline
 import pandas as pd
-from dequa_sdk import validate
+from dequa_sdk import validate, not_null, min_value
 
 df = pd.read_csv("bronze_orders.csv")
 
@@ -77,15 +77,14 @@ df = pd.read_csv("bronze_orders.csv")
 report = validate(
     df=df,
     rules=[
-        "order_id is not null",
-        "amount > 0",
-        "status in ('completed', 'pending', 'processing')"
+        not_null("order_id"),
+        min_value("amount", 0.01),
     ],
     dataset_name="bronze_orders",
-    on_failure="quarantine"  # or "warn", "block"
+    on_failure="quarantine",  # or "warn", "raise"
 )
 
-print(report.summary())
+print(f"Pass rate: {report.pass_rate}% | Success: {report.is_success}")
 ```
 
 ---
@@ -523,14 +522,14 @@ stateDiagram-v2
 | Layer | Technology |
 |---|---|
 | **Frontend** | React 18, TypeScript, Tailwind CSS, Vite, Lucide Icons, `@hello-pangea/dnd`, `react-window` |
-| **Backend** | FastAPI (Python 3.11+), SQLAlchemy ORM, Alembic migrations |
+| **Backend** | FastAPI (Python 3.12; `dequa_sdk` supports 3.11–3.13), SQLAlchemy ORM, Alembic migrations |
 | **Database** | SQLite (local dev) · PostgreSQL (production) |
 | **Scheduling** | APScheduler with cron triggers (pipeline runs + observability checks) |
-| **AI / Agents** | CrewAI agentic workflows · Ollama (Mistral) · OpenAI (GPT-4o) · Google Gemini |
+| **AI / Agents** | CrewAI (optional) · Ollama (Mistral) · OpenAI (GPT-4o) · Google Gemini |
 | **Observability** | OpenTelemetry tracing · custom observability service |
-| **Security** | JWT auth · HashiCorp Vault integration (`vault_service.py`) · PII masking |
+| **Security** | JWT auth · AES-256-GCM encryption (`backend/app/core/security.py`) · PII masking |
 | **Real-time** | WebSockets for log streaming and multiplayer presence |
-| **DAG Orchestration** | Apache Airflow (optional — for DAG-based scheduling) |
+| **DAG Orchestration** | Apache Airflow (optional — Kubernetes / external deployment, not in `docker-compose.yml`) |
 | **Containerisation** | Docker, Docker Compose, Kubernetes + Helm charts |
 
 ---
@@ -560,12 +559,12 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
+- Swagger UI: `http://localhost:8000/api/docs`
+- ReDoc: `http://localhost:8000/api/redoc`
 
-Run Alembic migrations before first launch:
+Run Alembic migrations before first launch (always pass `DATABASE_URL` explicitly; `backend/alembic/env.py` defaults to SQLite if unset):
 ```bash
-alembic upgrade head
+DATABASE_URL=postgresql+psycopg2://postgres_user:<password>@localhost:5433/etl_saas_db python -m alembic upgrade head
 ```
 
 ---
@@ -574,7 +573,7 @@ alembic upgrade head
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -613,11 +612,7 @@ The active engine is displayed on the System Health page once detected.
 
 ### 5. Optional: Apache Airflow (DAG scheduling)
 
-```bash
-docker compose up --build -d
-```
-
-Airflow UI: `http://localhost:8085` · username `admin` / password `admin`
+Airflow manifests are provided under `k8s/airflow.yaml` for Kubernetes clusters (Airflow is not included in the default `docker-compose.yml`). See [k8s/README.md](k8s/README.md) for deployment steps.
 
 ---
 
@@ -625,11 +620,10 @@ Airflow UI: `http://localhost:8085` · username `admin` / password `admin`
 
 ```bash
 # Via script
-cd backend
-python test_phase4.py
+python backend/scripts/seed_demo_environment.py
 
-# Or via browser
-http://localhost:8000/force-seed
+# Or via API (when demo setup is enabled)
+curl -X POST http://localhost:8000/api/v1/setup/seed-demo
 ```
 
 ---
@@ -653,20 +647,15 @@ http://localhost:8000/force-seed
 # Rebuild a single service
 docker compose up -d --build && docker compose up -d
 docker compose up -d --build fastapi-backend
-docker compose up -d --build react-frontend
-
-# Restart Airflow DAG scanner
-docker compose restart airflow-scheduler airflow-webserver
 
 # Remove conflicting containers
-docker rm -f dequa-postgres dequa-ollama dequa-redis dequa-backend dequa-frontend
+docker rm -f dequa-postgres dequa-redis dequa-backend
 
 # Full reset (drops all volumes / data)
 docker compose down -v && docker compose up -d
 
 # Follow logs
 docker compose logs -f fastapi-backend
-docker compose logs -f react-frontend
 docker compose logs -f          # all services
 
 # Shell access
@@ -683,7 +672,7 @@ docker builder prune -f
 ## Project Structure
 
 ```
-etl_agent_saas/
+dequa-etl-tool/
 ├── backend/
 │   ├── app/
 │   │   ├── api/v1/endpoints/      # REST + WebSocket route handlers
@@ -699,9 +688,6 @@ etl_agent_saas/
 │   │   │   ├── reverse_etl.py     # Reverse ETL endpoints
 │   │   │   ├── orchestration.py   # Workflow Orchestration endpoints
 │   │   │   └── ...
-│   │   ├── services/              # Business logic & AI services
-│   │   │   ├── scheduler_service.py       # APScheduler (pipelines + trend checks)
-│   │   │   ├── observability.py           # Row-count trend engine
 │   │   ├── services/              # Business logic & AI services
 │   │   │   ├── scheduler_service.py       # APScheduler (pipelines + trend checks)
 │   │   │   ├── observability.py           # Row-count trend engine
@@ -723,12 +709,14 @@ etl_agent_saas/
 │   │   │   ├── data_contract_service.py   # Versioned Data Contracts
 │   │   │   ├── reverse_etl_service.py     # Reverse ETL (Data Activation)
 │   │   │   └── orchestration_service.py   # Declarative Workflow Orchestration
+├── frontend/
+│   └── src/
 │       ├── services/api.ts        # API client (live + simulated modes)
 │       ├── utils/
 │       │   ├── toast.ts           # Toast notification utility
-│       │   ├── deepLink.ts        # URL hash deep-link helpers
-│       │   └── i18n.ts            # Internationalisation strings
-│   └── App.tsx                # Hub navigation + lazy routing
+│       │   └── deepLink.ts        # URL hash deep-link helpers
+│       ├── i18n.ts                # Internationalisation strings
+│       └── App.tsx                # Hub navigation + lazy routing
 ├── docker-compose.yml
 ├── .env.example
 └── README.md

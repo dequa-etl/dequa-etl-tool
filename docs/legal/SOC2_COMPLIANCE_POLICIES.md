@@ -1,6 +1,12 @@
-# Dequa ETL — SOC 2 Security & Compliance Policies
+# Dequa ETL — Security Policy Reference (SOC 2-Aligned Template)
 
-This document establishes the security, operational, and administrative policies for Dequa ETL, designed in alignment with the SOC 2 Trust Services Criteria (Security, Availability, and Confidentiality).
+> **Important Disclaimer:** Dequa ETL is **not SOC 2 certified** and this repository contains no independent SOC 2 attestation or audit report. This document is a **security policy reference template** for organizations deploying or operating Dequa ETL.
+>
+> **Known Code-Level Gaps vs. Template Language:**
+> - `TenantAwareBase` (`backend/app/database/models.py`) adds a `tenant_id` column; tenant isolation requires explicit `.filter(tenant_id=...)` queries (there is no automatic ORM query blocker or PostgreSQL RLS policy).
+> - Production cloud storage encryption (RDS/ElastiCache) and MFA policies are **operator responsibilities** — not provisioned by this repository.
+> - In `.github/workflows/deploy.yml`, `flake8` complexity/style runs with `--exit-zero`, the `test` job runs `test_billing_endpoints.py` only, and Trivy scans run **after** pushing images with `exit-code: '0'` (non-blocking).
+> - Alembic migrations are **not** executed automatically at application startup (`backend/app/main.py` calls `Base.metadata.create_all(bind=engine)`); run `python -m alembic upgrade head` explicitly before deploying.
 
 ---
 

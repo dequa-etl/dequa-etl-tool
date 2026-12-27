@@ -1,6 +1,8 @@
-# Dequa ETL — Privacy Policy
+# Dequa ETL — Privacy Policy (Draft Template)
 
-**Last Updated: June 28, 2026**
+> **Status Notice:** This document is a **draft template** requiring legal counsel review, real legal entity/Grievance Officer details, and a verified effective date before commercial use. Note: `EncryptedJSON` (`backend/app/database/models.py`) encrypts the `"password"` field inside `connection_details` using AES-256-GCM keyed from `SECRET_KEY`; third-party LLM data-retention/no-training guarantees depend entirely on the customer's own API key agreement with that provider.
+
+**Draft Date: June 28, 2026 (Placeholder)**
 
 Dequa ETL ("we", "us", "our") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our data quality, reconciliation, and observability software platform (the "Service").
 

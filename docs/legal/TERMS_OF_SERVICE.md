@@ -1,6 +1,8 @@
-# Dequa ETL — Terms of Service
+# Dequa ETL — Terms of Service (Draft Template)
 
-**Last Updated: June 28, 2026**
+> **Open-Source Scope Notice:** Source code in this repository (`dequa-etl/dequa-etl-tool`) is licensed solely under the root [**Apache-2.0 License**](../../LICENSE). The draft terms below apply **only** to a separately operated commercial SaaS offering once launched. **This document is a draft template requiring legal counsel review, legal entity details, and real effective dates before commercial use.** (Note: Stripe billing in this codebase is currently mocked, self-hosted trials default to **30 days** with HTTP `402` write-gating on expiry, SaaS tier names in code are `free`/`starter`/`pro`/`enterprise`, self-hosted license tiers are `trial`/`team`/`enterprise`, and license keys are not machine-specific node-locked.)
+
+**Draft Date: June 28, 2026 (Placeholder)**
 
 Welcome to Dequa ETL. Please read these Terms of Service ("Terms") carefully. By accessing or using our data quality, reconciliation, and observability software platform (the "Service"), whether deployed as a cloud SaaS subscription or as an on-premise installation, you agree to be bound by these Terms and all terms incorporated by reference. If you do not agree to these terms, do not use our Service.
 

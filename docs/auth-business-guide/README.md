@@ -27,6 +27,5 @@ This directory contains a suite of business-oriented documentation detailing the
 
 ## Accessing Files & References
 
-* **Current Login UI Mockup:** View the updated login screen showing the simplified corporate design at [00-login.png](../../design-exports/00-login.png).
 * **Vite Frontend Entrypoint:** [Login.tsx](../../frontend/src/components/Login.tsx) manages the credentials-first interface.
 * **FastAPI Backend Entrypoint:** [auth.py](../../backend/app/api/v1/endpoints/auth.py) implements the security, JWT, and OAuth controllers.

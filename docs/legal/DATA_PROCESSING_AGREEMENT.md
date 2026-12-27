@@ -1,6 +1,10 @@
-# Dequa ETL — Data Processing Agreement (DPA)
+# Dequa ETL — Data Processing Agreement (Draft Template)
 
-**Last Updated: June 28, 2026**
+> **Status Notice:** This document is a **draft template** and is **not** a complete GDPR Article 28 Data Processing Agreement. It requires legal counsel review, legal entity details, Standard Contractual Clauses (SCCs), instructions-only processing, personnel confidentiality, breach notification SLA, audit rights, and return/deletion clauses before commercial use.
+>
+> **Code Accuracy Notes:** `docker-compose.yml` serves plain HTTP (terminate TLS at your own reverse proxy); `EncryptedJSON` (`backend/app/database/models.py`) encrypts the `"password"` dict key using `SECRET_KEY`-derived AES-256-GCM (not every arbitrary key); log filters (`backend/app/core/logging_config.py`) redact matched secret patterns rather than full connection URIs; email uses generic SMTP (`smtplib.SMTP`); Stripe billing in this codebase is mocked; and the React frontend is served from FastAPI (not Vercel).
+
+**Draft Date: June 28, 2026 (Placeholder)**
 
 This Data Processing Agreement ("DPA") applies to the processing of personal data by Dequa ETL on behalf of the Client when using our data quality platform.
 
@@ -32,7 +36,7 @@ Dequa ETL utilizes the following subprocessors to host and maintain the Service:
 |--------------|---------|----------|
 | Amazon Web Services (AWS) | Core SaaS Hosting, Database | US-East / EU-Central |
 | Stripe, Inc. | Payment Processing | United States |
-| SendGrid (Twillio) | Transactional Email | United States |
+| SendGrid (Twilio) | Transactional Email | United States |
 | Vercel, Inc. | Static Frontend CDN | Global |
 
 * **Notice:** We will notify clients of any proposed changes to our Subprocessor registry through the workspace Announcements tab at least 14 days in advance.

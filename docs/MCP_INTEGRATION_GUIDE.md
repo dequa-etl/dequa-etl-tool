@@ -84,7 +84,7 @@ Anthropic's official MCP web inspector provides a graphical dashboard to test to
 Cursor communicates natively with the Dequa MCP server:
 
 1. Open **Cursor Settings** (`Ctrl + ,`) ➔ **Features** ➔ **MCP**.
-2. Verify `dequa-etl` is active (configured in [`.cursor/mcp.json`](file:///c:/Users/velmo/Application/Dequa-ETL-Tool/.cursor/mcp.json)).
+2. Verify `dequa-etl` is active (see [docs/mcp.md](mcp.md) for the `.cursor/mcp.json` template).
 3. In Cursor Chat (`Ctrl + L`), prompt naturally:
    - *"@dequa-etl list connections for tenant 10"*
    - *"Prepare a reconciliation strategy between orders_source and orders_target on connection 501 and 502 for tenant 10"*

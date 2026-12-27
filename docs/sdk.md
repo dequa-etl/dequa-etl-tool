@@ -22,25 +22,25 @@ python -m dequa_sdk.verify_install
 Connect to your self-hosted or SaaS Dequa instance:
 
 ```python
-from dequa_sdk.client import DequaClient
+from dequa_sdk import Client
 
-client = DequaClient(
-    base_url="http://localhost:8000",
-    token="YOUR_API_TOKEN"  # Or username/password login
+client = Client(
+    control_plane_url="http://localhost:3000/api/v1",
+    api_key="YOUR_API_KEY_OR_JWT",
 )
 
 # 1. List active connections
 connections = client.connections.list()
 for conn in connections:
-    print(f"Connection: {conn.name} ({conn.db_type})")
+    print(f"Connection: {conn['name']} ({conn['db_type']})")
 
 # 2. Trigger a pipeline reconciliation
-job = client.pipelines.trigger_run(pipeline_id=1)
-print(f"Started reconciliation job #{job['id']}")
+job = client.pipelines.run(pipeline_id=1)
+print(f"Started reconciliation job #{job.get('job_id')}")
 
 # 3. Fetch data quality score
-health = client.trust.get_scorecard()
-print(f"Overall Platform DQS: {health['composite_dqs']}%")
+health = client.trust.get_dqs()
+print(f"Overall Platform DQS: {health}")
 ```
 
 ---
@@ -51,41 +51,43 @@ Validate Pandas / PyArrow DataFrames directly in memory before writing to wareho
 
 ```python
 import pandas as pd
-from dequa_sdk import validate
+from dequa_sdk import validate, QuarantineRouter
 
 df = pd.read_parquet("orders.parquet")
 
 report = validate(
     df=df,
     rules=[
-        "order_id is not null",
-        "amount > 0",
-        "currency in ('USD', 'EUR', 'GBP')",
-        "created_at >= '2026-01-01'"
+        "not_null(order_id)",
+        "min_value(amount, 0.01)",
+        "regex(currency, '^(USD|EUR|GBP)$')",
     ],
     dataset_name="orders_gold",
-    on_failure="quarantine"  # options: 'warn', 'quarantine', 'block'
+    on_failure="warn",  # "warn" or "raise"
 )
 
-if not report.passed:
-    print(f"Validation failed: {len(report.failed_records)} rows quarantined.")
-    report.quarantined_df.to_parquet("quarantine/orders_failed.parquet")
+if not report.is_success:
+    clean_df, quarantined_df = QuarantineRouter.route(df, report)
+    print(f"Validation failed: {len(quarantined_df)} rows quarantined.")
+    quarantined_df.to_parquet("quarantine/orders_failed.parquet")
 ```
 
 ---
 
-## 📓 Jupyter Notebook Magic (`%dequa`)
+## 📓 Jupyter Notebook Magics (`%dequa_profile`, `%%dequa_test`)
 
 Inspect and validate datasets interactively in notebooks:
 
 ```python
 %load_ext dequa_sdk.magics
 
-# Compare two dataframes inline with visual diff widget
-%dequa diff df_source df_target --keys id --compare amount,status
+# Profile a DataFrame inline
+%dequa_profile df
 
-# Assert quality rules with instant pass/fail table
-%dequa assert df --rules "amount > 0" "id is not null"
+# Assert quality rules on a DataFrame
+%%dequa_test df
+not_null(order_id)
+min_value(amount, 0.01)
 ```
 
 ---
@@ -107,12 +109,9 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
       - name: Install Dequa SDK
         run: pip install dequa-sdk
-      - name: Enforce Data Contract
-        run: |
-          python -m dequa_sdk.contracts enforce \
-            --contract-file ./contracts/customers.yaml \
-            --target-url ${{ secrets.SNOWFLAKE_URL }}
+      - name: Verify SDK Installation
+        run: python -m dequa_sdk.verify_install
 ```

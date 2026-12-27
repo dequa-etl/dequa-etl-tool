@@ -70,13 +70,16 @@ curl -sf http://localhost:3000/health
 Dequa provides a production-grade Helm chart under `k8s/helm/dequa`.
 
 ### 1. Configure Secret Values
-Create a secure `secrets.yaml`:
+Create the Kubernetes secrets referenced by `k8s/helm/dequa/values.yaml` (`dequa-postgres-secret` and `dequa-redis-secret`), and provide application environment values via `backend.env` in a secure `secrets.yaml` (never commit real secrets):
 ```yaml
-env:
-  SECRET_KEY: "your-production-secret-key"
-  JWT_SECRET_KEY: "your-production-jwt-key"
-  LICENSE_SECRET: "your-production-license-secret"
-  DATABASE_URL: "postgresql://dequa_user:secret@postgres-service:5432/etl_saas_db"
+backend:
+  env:
+    ENVIRONMENT: "production"
+    SEED_DEV_DATA: "false"
+    SECRET_KEY: "your-production-secret-key"
+    JWT_SECRET_KEY: "your-production-jwt-key"
+    LICENSE_SECRET: "your-production-license-secret"
+    DATABASE_URL: "postgresql://dequa_user:secret@dequa-postgres:5432/dequa"
 ```
 
 ### 2. Install Chart
@@ -92,7 +95,7 @@ helm upgrade --install dequa ./k8s/helm/dequa \
 
 ## 💻 Method 3: Local Bare-Metal Development
 
-### 1. Backend Setup (FastAPI & Python 3.11)
+### 1. Backend Setup (FastAPI & Python 3.12)
 ```bash
 cd backend
 python -m venv venv
@@ -106,17 +109,17 @@ source venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 
-# Run migrations:
-alembic upgrade head
+# Run migrations (always pass DATABASE_URL explicitly; env.py defaults to SQLite if unset):
+DATABASE_URL=postgresql+psycopg2://postgres_user:<password>@localhost:5433/etl_saas_db python -m alembic upgrade head
 
 # Start API server:
 uvicorn app.main:app --reload --port 8000
 ```
 
-### 2. Frontend Setup (React 18 & Vite)
+### 2. Frontend Setup (React 18, Node 22+, & Vite)
 ```bash
 cd ../frontend
-npm install
+npm ci
 npm run dev
 ```
 Open [http://localhost:5173](http://localhost:5173) in your browser.
