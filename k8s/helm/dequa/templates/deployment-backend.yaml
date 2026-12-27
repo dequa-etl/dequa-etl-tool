@@ -30,6 +30,16 @@ spec:
               value: "{{ .Values.backend.env.USE_CELERY }}"
             - name: REDIS_URL
               value: "{{ .Values.backend.env.REDIS_URL }}"
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: dequa-config
+                  key: DATABASE_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dequa-secrets
+                  key: DATABASE_PASSWORD
             - name: DATABASE_URL
               value: "{{ .Values.backend.env.DATABASE_URL }}"
           resources:
