@@ -41,3 +41,8 @@ jobs:
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
+        with:
+          # GitHub Code Scanning SARIF upload is free on public repos, but requires
+          # GitHub Advanced Security on private repos. Keep running analysis and
+          # automatically enable SARIF upload once the repo becomes public.
+          upload: ${{ github.event.repository.private == false }}
