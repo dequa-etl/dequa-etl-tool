@@ -87,5 +87,5 @@ requests>=2.31.0,<3.0
 
 # Model Context Protocol (MCP v2 Core Engine)
 mcp>=2.3.0
-sse-starlette>=3.0.0
+sse-starlette>=4.0.2
 
