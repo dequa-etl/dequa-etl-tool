@@ -33,6 +33,19 @@ updates:
         patterns:
           - "i18next"
           - "react-i18next"
+    ignore:
+      # Hold React 19 and @types/react* 19+ until a dedicated React 19 migration PR
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+      # eslint-plugin-react-refresh >=0.5.0 requires eslint ^9 || ^10 (repo uses ESLint 8)
+      - dependency-name: "eslint-plugin-react-refresh"
+        versions: [">=0.5.0"]
 
   # Maintain GitHub Actions dependencies
   - package-ecosystem: "github-actions"
