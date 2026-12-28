@@ -1865,86 +1865,87 @@ ws.onmessage = (e) => console.log(JSON.parse(e.data));`} />
           <FileText size={24} className="text-slate-600 dark:text-slate-400" />
         </div>
         <div>
-          <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">Legal Agreements & Compliance</h2>
-          <p className="text-xs text-slate-500 font-semibold tracking-wider uppercase mt-0.5">Terms, Policies, and Security Standards</p>
+          <h2 className="text-xl font-extrabold text-slate-800 dark:text-slate-100">License &amp; Open-Source Policies</h2>
+          <p className="text-xs text-slate-500 font-semibold tracking-wider uppercase mt-0.5">Apache-2.0 License, Security &amp; Governance</p>
         </div>
       </div>
 
       <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
-        Please review our standard legal documents, including our Terms of Service, Privacy Policy,
-        Service Level Agreement (SLA), and Data Processing Agreement (DPA). These documents define
-        our compliance with GDPR, CCPA, and the India DPDP Act.
+        Dequa ETL is distributed as open-source software under the <strong>Apache License 2.0</strong>.
+        Project license, security reporting, conduct, and governance policies are maintained in the repository root.
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
             <span className="text-base">📜</span>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Terms of Service (ToS)</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Apache License 2.0</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Covers usage terms, subscription billing, licensing grants for SaaS and local on-premise keys, and limitations of liability.
+            Governs use, modification, and redistribution of the open-source codebase across backend, SDK, and CLI packages.
           </p>
           <a
-            href="file:///d:/AI-Agent/etl_agent_saas/docs/legal/TERMS_OF_SERVICE.md"
+            href="https://github.com/dequa-etl/dequa-etl-tool/blob/main/LICENSE"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
           >
-            Open Terms of Service <ExternalLink size={12} />
+            View LICENSE <ExternalLink size={12} />
           </a>
         </div>
 
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
-            <span className="text-base">📋</span>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Terms of Service (ToS)</h3>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Covers usage terms, subscription billing, licensing grants for SaaS and local on-premise keys, and limitations of liability.
-          </p>
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-[11px] text-slate-600 dark:text-slate-300">
-            Available in repository root under <code className="text-blue-600 dark:text-blue-400">docs/legal/TERMS_OF_SERVICE.md</code>
-          </div>
-        </div>
-
-        <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
-          <div className="flex items-center gap-2">
             <span className="text-base">🔒</span>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Privacy Policy</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Security Policy</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Details cookie consent practices, AES-256 database credential encryption, and compliance with GDPR, CCPA, and the India DPDP Act.
+            Vulnerability disclosure instructions, supported versions, and security response guidelines.
           </p>
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-[11px] text-slate-600 dark:text-slate-300">
-            Available in repository root under <code className="text-blue-600 dark:text-blue-400">docs/legal/PRIVACY_POLICY.md</code>
-          </div>
+          <a
+            href="https://github.com/dequa-etl/dequa-etl-tool/blob/main/SECURITY.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
+          >
+            View SECURITY.md <ExternalLink size={12} />
+          </a>
         </div>
 
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
-            <span className="text-base">📈</span>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Service Level Agreement (SLA)</h3>
+            <span className="text-base">🤝</span>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Code of Conduct</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Guarantees 99.9% monthly uptime availability, outlines billing credits, and defines support response times (e.g. 1-hour critical response).
+            Community standards and expected behavior for contributors, maintainers, and users.
           </p>
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-[11px] text-slate-600 dark:text-slate-300">
-            Available in repository root under <code className="text-blue-600 dark:text-blue-400">docs/legal/SERVICE_LEVEL_AGREEMENT.md</code>
-          </div>
+          <a
+            href="https://github.com/dequa-etl/dequa-etl-tool/blob/main/CODE_OF_CONDUCT.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
+          >
+            View CODE_OF_CONDUCT.md <ExternalLink size={12} />
+          </a>
         </div>
 
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-5 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
           <div className="flex items-center gap-2">
-            <span className="text-base">💼</span>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Data Processing Agreement (DPA)</h3>
+            <span className="text-base">🏛️</span>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-200">Governance</h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Defines the processor/controller obligations for handling personal records, subprocessor registry, and technical security controls.
+            Decision-making process, maintainer responsibilities, and contribution lifecycle.
           </p>
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 text-[11px] text-slate-600 dark:text-slate-300">
-            Available in repository root under <code className="text-blue-600 dark:text-blue-400">docs/legal/DATA_PROCESSING_AGREEMENT.md</code>
-          </div>
+          <a
+            href="https://github.com/dequa-etl/dequa-etl-tool/blob/main/GOVERNANCE.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-semibold pt-1"
+          >
+            View GOVERNANCE.md <ExternalLink size={12} />
+          </a>
         </div>
       </div>
     </div>
