@@ -40,6 +40,6 @@
     "vite": "^5.2.0"
   },
   "optionalDependencies": {
-    "@rollup/rollup-win32-x64-msvc": "^4.63.4"
+    "@rollup/rollup-win32-x64-msvc": "^5.2.1"
   }
 }
