@@ -12,13 +12,13 @@
   "//lintBacklog": "P1-3 (CI red as committed): --max-warnings set to 859 to freeze the pre-existing @typescript-eslint/no-explicit-any and react-hooks/exhaustive-deps warning backlog across ~60 components (backlog ticket: DEQUA-LINT-760). Any NEW warning fails CI. All 138 errors are resolved.",
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
-    "i18next": "^27.2.16",
+    "i18next": "^27.2.17",
     "lucide-react": "^0.378.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-grid-layout": "^1.4.4",
-    "react-i18next": "^18.0.4",
-    "react-window": "^2.3.0"
+    "react-i18next": "^18.0.5",
+    "react-window": "^2.5.7"
   },
   "devDependencies": {
     "@types/react": "^18.2.66",
@@ -28,11 +28,11 @@
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",
     "@vitejs/plugin-react": "^4.2.1",
-    "autoprefixer": "^10.5.4",
+    "autoprefixer": "^10.7.1",
     "eslint": "^8.57.0",
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-refresh": "^0.4.6",
-    "postcss": "^8.5.26",
+    "postcss": "^8.5.35",
     "puppeteer-core": "^25.1.0",
     "tailwindcss": "^3.4.1",
     "tailwindcss-animate": "^1.0.7",
