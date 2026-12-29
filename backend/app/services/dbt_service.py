@@ -1,6 +1,10 @@
 import subprocess
 import os
+import re
 import threading
+
+_SAFE_DBT_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
 
 class DbtService:
     """
@@ -12,18 +16,23 @@ class DbtService:
         """
         Executes `dbt build` on the specified project directory.
         """
-        if not os.path.exists(project_dir):
-            return {"status": "error", "message": f"dbt project directory not found: {project_dir}"}
+        if not target or not _SAFE_DBT_TARGET_RE.fullmatch(target):
+            return {"status": "error", "message": "Invalid dbt target name."}
+
+        resolved_dir = os.path.realpath(project_dir)
+        if not os.path.isdir(resolved_dir):
+            return {"status": "error", "message": "dbt project directory not found."}
 
         command = ["dbt", "build", "--target", target]
         try:
             # We run it synchronously here but could be dispatched to background task
             result = subprocess.run(
                 command,
-                cwd=project_dir,
+                cwd=resolved_dir,
                 capture_output=True,
                 text=True,
-                check=False
+                check=False,
+                shell=False,
             )
 
             if result.returncode == 0:

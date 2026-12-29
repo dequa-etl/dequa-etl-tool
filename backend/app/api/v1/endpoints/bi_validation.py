@@ -1,4 +1,10 @@
+import ipaddress
+import json
 import logging
+import os
+import socket
+import urllib.parse
+import urllib.request
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -12,6 +18,37 @@ from app.services import bi_validation_service
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def _validate_bi_endpoint_url(raw_url: str) -> str:
+    """Validate outbound BI endpoint URLs to mitigate SSRF."""
+    parsed = urllib.parse.urlparse(raw_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("BI endpoint URL must use http:// or https:// with a valid hostname")
+
+    allow_private = os.getenv("ALLOW_PRIVATE_BI_ENDPOINTS", "").lower() == "true"
+    if not allow_private:
+        try:
+            addr_infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+        except socket.gaierror as exc:
+            raise ValueError(f"Could not resolve BI endpoint host: {exc}") from exc
+
+        for info in addr_infos:
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+                raise ValueError("BI endpoint URL resolves to a disallowed private or internal IP address")
+
+    return urllib.parse.urlunparse(parsed)
+
+
+def _fetch_safe_bi_json(raw_url: str, timeout: int = 10) -> Any:
+    safe_url = _validate_bi_endpoint_url(raw_url)
+    headers = {"User-Agent": "Dequa-BIValidationEngine/1.0", "Accept": "application/json"}
+    req = urllib.request.Request(safe_url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
+        if resp.status == 200:
+            return json.loads(resp.read().decode("utf-8"))
+    return None
 
 
 class BIReportConfigCreate(BaseModel):
@@ -265,20 +302,15 @@ def compare_live(
         except Exception as e:
             logger.warning(f"Live compare: Failed to query warehouse connection {request.connection_id}: {e}")
 
-    if not bi_data and request.bi_endpoint_url and request.bi_endpoint_url.startswith("http"):
+    if not bi_data and request.bi_endpoint_url:
         try:
-            import json as json_mod, urllib.request
-            headers = {"User-Agent": "Dequa-BIValidationEngine/1.0", "Accept": "application/json"}
-            req = urllib.request.Request(request.bi_endpoint_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                if resp.status == 200:
-                    raw = json_mod.loads(resp.read().decode('utf-8'))
-                    if isinstance(raw, list):
-                        bi_data = raw
-                    elif isinstance(raw, dict):
-                        bi_data = raw.get("data") or raw.get("value") or raw.get("rows") or [raw]
+            raw = _fetch_safe_bi_json(request.bi_endpoint_url, timeout=10)
+            if isinstance(raw, list):
+                bi_data = raw
+            elif isinstance(raw, dict):
+                bi_data = raw.get("data") or raw.get("value") or raw.get("rows") or [raw]
         except Exception as err:
-            logger.warning(f"Live compare: BI endpoint fetch failed ({request.bi_endpoint_url}): {err}")
+            logger.warning(f"Live compare: BI endpoint fetch failed: {err}")
 
     if not wh_data or not bi_data:
         raise HTTPException(
@@ -338,20 +370,15 @@ def auto_generate_query(
     detected_fields = []
     
     # 1. Fetch sample from BI Endpoint URL if provided
-    if req.bi_endpoint_url and req.bi_endpoint_url.startswith("http"):
+    if req.bi_endpoint_url:
         try:
-            import json as json_mod, urllib.request
-            headers = {"User-Agent": "Dequa-BIValidationEngine/1.0", "Accept": "application/json"}
-            request = urllib.request.Request(req.bi_endpoint_url, headers=headers)
-            with urllib.request.urlopen(request, timeout=8) as resp:
-                if resp.status == 200:
-                    raw = json_mod.loads(resp.read().decode('utf-8'))
-                    if isinstance(raw, list):
-                        bi_data = raw[:5]
-                    elif isinstance(raw, dict):
-                        bi_data = (raw.get("data") or raw.get("value") or raw.get("rows") or [raw])[:5]
+            raw = _fetch_safe_bi_json(req.bi_endpoint_url, timeout=8)
+            if isinstance(raw, list):
+                bi_data = raw[:5]
+            elif isinstance(raw, dict):
+                bi_data = (raw.get("data") or raw.get("value") or raw.get("rows") or [raw])[:5]
         except Exception as err:
-            logger.warning(f"Auto-generate query: BI endpoint fetch failed ({req.bi_endpoint_url}): {err}")
+            logger.warning(f"Auto-generate query: BI endpoint fetch failed: {err}")
     
     if bi_data and isinstance(bi_data[0], dict):
         detected_fields = list(bi_data[0].keys())
