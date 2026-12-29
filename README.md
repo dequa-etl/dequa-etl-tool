@@ -17,6 +17,7 @@
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-Backend-009688.svg?logo=fastapi&logoColor=white" alt="FastAPI"></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-18-61DAFB.svg?logo=react&logoColor=black" alt="React 18"></a>
   <a href="https://github.com/dequa-etl/dequa-etl-tool/stargazers"><img src="https://img.shields.io/github/stars/dequa-etl/dequa-etl-tool?style=social" alt="GitHub Stars"></a>
+  <a href="https://github.com/sponsors/dequa-etl"><img src="https://img.shields.io/badge/Sponsor-dequa--etl-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor"></a>
 </p>
 
 <p align="center">
