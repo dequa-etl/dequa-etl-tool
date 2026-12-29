@@ -20,15 +20,8 @@ class DbtService:
         if not target or not _SAFE_DBT_TARGET_RE.fullmatch(target):
             return {"status": "error", "message": "Invalid dbt target name."}
 
-        resolved_dir = os.path.realpath(project_dir)
-
-        # Ensure user-provided path is constrained to the configured safe root.
-        # Uses startswith(_DBT_PROJECTS_ROOT + os.sep) so CodeQL recognizes the
-        # guard against py/path-injection while blocking sibling-prefix bypasses.
-        if (
-            resolved_dir != _DBT_PROJECTS_ROOT
-            and not resolved_dir.startswith(_DBT_PROJECTS_ROOT + os.sep)
-        ):
+        resolved_dir = os.path.realpath(os.path.join(_DBT_PROJECTS_ROOT, project_dir))
+        if not resolved_dir.startswith(_DBT_PROJECTS_ROOT + os.sep):
             return {"status": "error", "message": "Project directory is outside the allowed root."}
 
         if not os.path.isdir(resolved_dir):
