@@ -14,6 +14,10 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Handle major Python dependency upgrades (e.g. protobuf v7) in planned PRs
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # Maintain dependencies for React frontend (grouped to avoid package-lock conflicts)
   - package-ecosystem: "npm"
@@ -34,25 +38,12 @@ updates:
           - "i18next"
           - "react-i18next"
     ignore:
-      # Hold React 19 and @types/react* 19+ until a dedicated React 19 migration PR
-      - dependency-name: "react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/react-dom"
+      # Handle major npm upgrades (React 19, Vite 8, Tailwind 4, ESLint 9, Rollup 5) in planned PRs
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
       # eslint-plugin-react-refresh >=0.5.0 requires eslint ^9 || ^10 (repo uses ESLint 8)
       - dependency-name: "eslint-plugin-react-refresh"
         versions: [">=0.5.0"]
-      # Hold ESLint 9+ and @typescript-eslint/* v8+ until a dedicated migration PR
-      - dependency-name: "eslint"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@typescript-eslint/parser"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@typescript-eslint/eslint-plugin"
-        update-types: ["version-update:semver-major"]
 
   # Maintain GitHub Actions dependencies
   - package-ecosystem: "github-actions"
