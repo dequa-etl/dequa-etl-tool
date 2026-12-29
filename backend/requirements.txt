@@ -13,7 +13,7 @@ passlib[bcrypt]>=1.7.4,<2.0
 bcrypt==4.3.0
 python-multipart>=0.0.32,<1.0
 websockets>=12.0,<14.0
-pyotp>=2.9.0,<3.0
+pyotp>=2.12.5,<3.0
 
 # AI Engine (Phase 3)
 # crewai>=0.28.0,<1.0  # Optional - for AI agent workflows (commented out to avoid dep conflicts)
