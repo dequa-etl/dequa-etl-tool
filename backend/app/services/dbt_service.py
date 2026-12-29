@@ -4,6 +4,7 @@ import re
 import threading
 
 _SAFE_DBT_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_DBT_PROJECTS_ROOT = os.path.realpath(os.getenv("DBT_PROJECTS_ROOT", "/app/dbt_projects"))
 
 
 class DbtService:
@@ -20,6 +21,11 @@ class DbtService:
             return {"status": "error", "message": "Invalid dbt target name."}
 
         resolved_dir = os.path.realpath(project_dir)
+
+        # Ensure user-provided path is constrained to the configured safe root.
+        if os.path.commonpath([_DBT_PROJECTS_ROOT, resolved_dir]) != _DBT_PROJECTS_ROOT:
+            return {"status": "error", "message": "Project directory is outside the allowed root."}
+
         if not os.path.isdir(resolved_dir):
             return {"status": "error", "message": "dbt project directory not found."}
 
