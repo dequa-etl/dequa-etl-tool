@@ -1126,8 +1126,9 @@ export const apiService = {
 
   // --- Validation Jobs ---
   runPipeline: async (pipelineId: number, tenantId: number = 1) => {
-
-    const res = await fetch(`${BASE_API_URL}/pipelines/${pipelineId}/run?tenant_id=${tenantId}`, {
+    const safePipelineId = encodeURIComponent(String(Number(pipelineId)));
+    const safeTenantId = encodeURIComponent(String(Number(tenantId)));
+    const res = await fetch(`${BASE_API_URL}/pipelines/${safePipelineId}/run?tenant_id=${safeTenantId}`, {
       method: "POST",
       headers: getAuthHeaders()
     });
@@ -1211,7 +1212,8 @@ export const apiService = {
   },
 
   deleteJob: async (jobId: number) => {
-    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/${jobId}`, {
+    const safeJobId = encodeURIComponent(String(Number(jobId)));
+    const res = await fetch(`${BASE_API_URL}/pipelines/jobs/${safeJobId}`, {
       method: "DELETE",
       headers: getAuthHeaders()
     });
@@ -2667,7 +2669,8 @@ export const platformService = {
     return res.json();
   },
   deleteChatSession: async (id: number) => {
-    const res = await fetch(`${BASE_API_URL}/chat-sessions/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+    const safeId = encodeURIComponent(String(Number(id)));
+    const res = await fetch(`${BASE_API_URL}/chat-sessions/${safeId}`, { method: 'DELETE', headers: getAuthHeaders() });
     if (!res.ok && res.status !== 204) throw new Error('Failed to delete chat session');
   },
   shareChatSession: async (id: number) => {
