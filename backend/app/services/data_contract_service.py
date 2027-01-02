@@ -8,6 +8,7 @@ SLA definitions, and governance workflows.
 import json
 import yaml
 import logging
+import re
 from typing import Dict, List, Optional, Any, Tuple
 from datetime import datetime
 from enum import Enum
@@ -342,6 +343,16 @@ class DataContractService:
                 quality_score=0.0,
             )
 
+        if not self._is_safe_table_identifier(str(tbl_name)):
+            return ContractValidationResult(
+                is_valid=False,
+                contract_id=contract.id,
+                contract_version=contract.version,
+                violations=[{"type": "INVALID_TABLE_NAME", "message": "Invalid table name format"}],
+                warnings=[],
+                quality_score=0.0,
+            )
+
         # Fetch actual columns from database
         conn = db.query(models.DataConnection).filter(
             models.DataConnection.id == conn_id,
@@ -425,6 +436,22 @@ class DataContractService:
             quality_score=quality_score,
             freshness_check=freshness_check,
         )
+
+    def _is_safe_table_identifier(self, table_name: str) -> bool:
+        """Allow only table or schema.table identifier forms."""
+        if not table_name:
+            return False
+        value = table_name.strip()
+        if not value:
+            return False
+        # Block obvious query/fragments and control/separator chars
+        lowered = value.lower()
+        if lowered.startswith("select") or value.startswith("("):
+            return False
+        if any(ch in value for ch in (";", "--", "/*", "*/", "\\", "\x00", "\n", "\r", "\t", " ")):
+            return False
+        # Accept: table or schema.table using letters/digits/underscore segments
+        return re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?", value) is not None
 
     def _validate_quality_rules(
         self,
