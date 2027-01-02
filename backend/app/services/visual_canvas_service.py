@@ -152,11 +152,18 @@ class VisualCanvasService:
 
                 elif ntype == "target" and table_name:
                     try:
-                        from app.services.validation_engine import _qt
                         table_name_str = str(table_name).strip()
                         if (not self._is_safe_table_identifier(table_name_str)) or (table_name_str not in allowed_tables):
                             raise ValueError(f"Invalid or unauthorized table name: {table_name_str}")
-                        res = db.execute(text(f"SELECT COUNT(*) FROM {_qt(table_name_str, 'postgresql')}")).scalar()
+                        from sqlalchemy import MetaData, Table, func, select
+                        parts = table_name_str.split(".")
+                        table = Table(
+                            parts[-1],
+                            MetaData(),
+                            schema=parts[0] if len(parts) == 2 else None,
+                            autoload_with=db.get_bind(),
+                        )
+                        res = db.execute(select(func.count()).select_from(table)).scalar()
                         rows_processed = int(res or 0)
                         log_msg = f"Verified target table [{table_name}] with {rows_processed} committed records."
                     except Exception:

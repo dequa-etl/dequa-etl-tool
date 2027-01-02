@@ -453,6 +453,10 @@ class DataContractService:
         # Accept: table or schema.table using letters/digits/underscore segments
         return re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?", value) is not None
 
+    @staticmethod
+    def _is_safe_column_identifier(column_name: str) -> bool:
+        return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", column_name or ""))
+
     def _validate_quality_rules(
         self,
         conn: models.DataConnection,
@@ -477,6 +481,10 @@ class DataContractService:
                 for rule in quality_rules:
                     rule_type = rule.get("type")
                     column = rule.get("column")
+                    if not self._is_safe_table_identifier(table_name):
+                        raise ValueError(f"Invalid table identifier: {table_name}")
+                    if not self._is_safe_column_identifier(str(column)):
+                        raise ValueError(f"Invalid column identifier: {column}")
                     from app.services.validation_engine import _q, _qt
                     quoted_column = _q(str(column), conn.db_type)
                     quoted_table = _qt(table_name, conn.db_type)

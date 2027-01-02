@@ -46,6 +46,16 @@ def _validate_table_name(table_name: str) -> str:
 
     return value
 
+def _reflected_table(table_name: str, engine) -> Any:
+    """Reflect a validated identifier so SQLAlchemy quotes and binds it safely."""
+    from sqlalchemy import MetaData, Table
+
+    parts = table_name.split(".")
+    if len(parts) == 2:
+        schema, name = parts
+        return Table(name, MetaData(), schema=schema, autoload_with=engine)
+    return Table(parts[0], MetaData(), autoload_with=engine)
+
 SEMANTIC_PATTERNS = [
     ("email", re.compile(r"^[\w.+-]+@[\w-]+\.[\w.-]+$")),
     ("url", re.compile(r"^https?://", re.IGNORECASE)),
@@ -87,13 +97,13 @@ def _load_sample_df(conn_model, table_name: str, limit: int = 5000) -> pd.DataFr
             from app.services.validation_engine import _qt
             return conn.execute(f'SELECT * FROM {_qt(table_name, "file")} LIMIT ?', [int(limit)]).df()
 
-    from app.services.validation_engine import _engine_ctx, _qt
-    from sqlalchemy import text
+    from app.services.validation_engine import _engine_ctx
+    from sqlalchemy import select
     with _engine_ctx(conn_model) as engine:
-        sql = f"SELECT * FROM {_qt(table_name, db_type)}"
+        table = _reflected_table(table_name, engine)
         # LIMIT is not universal (MSSQL/Synapse use TOP) — let pandas chunk instead
         with engine.connect() as conn:
-            it = pd.read_sql(text(sql), conn, chunksize=int(limit))
+            it = pd.read_sql(select(table).limit(int(limit)), conn, chunksize=int(limit))
             for chunk in it:
                 return chunk
     return pd.DataFrame()
@@ -111,12 +121,12 @@ def _count_rows(conn_model, table_name: str) -> Optional[int]:
                 return int(conn.execute(f'SELECT COUNT(1) FROM {_qt(table_name, "file")}').fetchone()[0])
         if db_type == "api":
             return None
-        from app.services.validation_engine import _engine_ctx, _qt
-        from sqlalchemy import text
+        from app.services.validation_engine import _engine_ctx
+        from sqlalchemy import func, select
         with _engine_ctx(conn_model) as engine:
             with engine.connect() as conn:
-                quoted_table = _qt(table_name, db_type)
-                row = conn.execute(text(f"SELECT COUNT(1) FROM {quoted_table}")).fetchone()
+                table = _reflected_table(table_name, engine)
+                row = conn.execute(select(func.count()).select_from(table)).fetchone()
                 return int(row[0]) if row else None
     except Exception:
         return None

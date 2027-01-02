@@ -188,27 +188,48 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
 
     # Natural-language "from <db> to <db>" / "source ... target ..." cross-connection phrasing
     if not specified_db or not target_db:
-        explicit_from_to = re.search(
-            r"\bfrom\s+(.+?)\s+to\s+(.+?)(?:\s+for\s+table|\s+for\s+|\s+with\s+|\s+on\s+|,|\.|$)",
-            prompt,
-            re.IGNORECASE,
-        )
+        prompt_limited = prompt[:2000]
+        prompt_lower_limited = prompt_limited.lower()
+        explicit_from_to = None
+        from_index = prompt_lower_limited.find(" from ")
+        if from_index >= 0:
+            from_after = prompt_limited[from_index + len(" from "):]
+            to_index = from_after.lower().find(" to ")
+            if to_index >= 0:
+                explicit_from_to = (
+                    from_after[:to_index].strip(),
+                    from_after[to_index + len(" to "):].strip(),
+                )
+        explicit_source_target = None
+        if explicit_from_to is None:
+            source_index = prompt_lower_limited.find(" source ")
+            if source_index >= 0:
+                source_after = prompt_limited[source_index + len(" source "):]
+                target_index = source_after.lower().find(" target ")
+                if target_index >= 0:
+                    explicit_source_target = (
+                        source_after[:target_index].strip(),
+                        source_after[target_index + len(" target "):].strip(),
+                    )
         if explicit_from_to:
             if not specified_db:
-                specified_db = explicit_from_to.group(1).strip()
+                specified_db = explicit_from_to[0]
             if not target_db:
-                target_db = explicit_from_to.group(2).strip()
-        else:
-            explicit_source_target = re.search(
-                r"\bs(?:ource)?\s+(.+?)\s+target\s+(.+?)(?:\s+for\s+table|\s+for\s+|\s+with\s+|\s+on\s+|,|\.|$)",
-                prompt,
-                re.IGNORECASE,
-            )
-            if explicit_source_target:
-                if not specified_db:
-                    specified_db = explicit_source_target.group(1).strip()
-                if not target_db:
-                    target_db = explicit_source_target.group(2).strip()
+                target_db = explicit_from_to[1]
+        elif explicit_source_target:
+            if not specified_db:
+                specified_db = explicit_source_target[0]
+            if not target_db:
+                target_db = explicit_source_target[1]
+        for stop_word in (" for ", " with ", " on ", " using ", " where ", ",", "."):
+            if specified_db:
+                stop_index = specified_db.lower().find(stop_word)
+                if stop_index >= 0:
+                    specified_db = specified_db[:stop_index].strip()
+            if target_db:
+                stop_index = target_db.lower().find(stop_word)
+                if stop_index >= 0:
+                    target_db = target_db[:stop_index].strip()
 
         prompt_lower_for_refs = prompt_lower
         source_marker = prompt_lower_for_refs.find("source ")
