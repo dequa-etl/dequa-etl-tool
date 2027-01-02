@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 from app.database.session import get_db
 from app.database import models
 from app.schemas import core as schemas
+from app.core.error_handling import public_error_detail
 from app.api import deps
 from app.core.config import resolve_file_connection_path
 
@@ -405,6 +406,9 @@ def test_saved_connection(
 
     from app.services.connection_tester import test_database_connection
     result = test_database_connection(conn.db_type, conn.connection_details)
+    if result.get("status") == "error":
+        result = dict(result)
+        result["message"] = public_error_detail(log_message="Saved connection test failed")
 
     # Save the test outcome to database
     from datetime import datetime
@@ -464,6 +468,7 @@ def _sql_referenced_files(sql: str, candidates: list) -> list:
 def _sftp_connect(conn_details: dict):
     """Return an open (SSHClient, SFTPClient) pair from connection_details."""
     import io, os, paramiko
+    from app.core.ssh import create_verified_ssh_client
     in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
     host = conn_details.get("host", "")
     if in_docker and host in ("localhost", "127.0.0.1", "::1"):
@@ -471,8 +476,7 @@ def _sftp_connect(conn_details: dict):
     pkey = None
     if conn_details.get("ssh_pkey"):
         pkey = paramiko.RSAKey.from_private_key(io.StringIO(conn_details["ssh_pkey"]))
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    client = create_verified_ssh_client()
     client.connect(
         hostname=host,
         port=int(conn_details.get("port", 22)),
@@ -775,11 +779,11 @@ def _append_limit_if_missing(sql: str) -> str:
     import re
     # Strip trailing semicolons and whitespace for regex matching
     clean_sql = sql.strip().rstrip(';').strip()
-    
+
     # Check if the query ends with LIMIT followed by digits
     if not re.search(r'\blimit\s+\d+\s*(?:;\s*)?$', clean_sql, re.IGNORECASE):
         clean_sql += " LIMIT 200"
-        
+
     if sql.strip().endswith(';'):
         clean_sql += ";"
     return clean_sql
@@ -805,6 +809,8 @@ def run_connection_test_query(
 
     # This is a read-only test/exploration console (see #25) — never allow
     # DML/DDL to run against a live customer database through it.
+    from app.services.db_helper import assert_read_only_sql
+    assert_read_only_sql(sql)
     tokens = [t for t in sql.lower().split() if t]
     if not tokens or tokens[0] not in ("select", "with"):
         raise HTTPException(
@@ -1059,6 +1065,7 @@ def get_column_profile(
 
             eng = create_engine(url)
             insp = inspect(eng)
+            from app.services.validation_engine import _q, _qt
 
             # SQLAlchemy's inspector takes schema as a separate kwarg -- it does NOT
             # split a dotted "schema.table" string on its own, so a qualified name
@@ -1067,24 +1074,26 @@ def get_column_profile(
             # (a single quoted "schema.table" identifier is not valid SQL).
             if "." in table_name:
                 schema_name, table_name_only = table_name.split(".", 1)
-                quoted_table = f'"{schema_name}"."{table_name_only}"'
             else:
                 schema_name, table_name_only = None, table_name
-                quoted_table = f'"{table_name_only}"'
+            quoted_table = _qt(table_name, conn.db_type)
 
             col_meta = next(
                 (c for c in insp.get_columns(table_name_only, schema=schema_name) if c["name"].lower() == column_name.lower()),
                 None,
             )
+            if col_meta is None:
+                raise HTTPException(status_code=404, detail="Column not found")
+            quoted_column = _q(str(col_meta["name"]), conn.db_type)
             data_type = str(col_meta["type"]) if col_meta else "UNKNOWN"
             is_numeric = any(t in data_type.upper() for t in ("INT", "FLOAT", "DECIMAL", "NUMERIC", "DOUBLE", "REAL", "MONEY"))
 
             profile_sql = f"""
                 SELECT
                     COUNT(1) AS row_count,
-                    COUNT("{column_name}") AS non_null_count,
-                    COUNT(DISTINCT "{column_name}") AS distinct_count
-                    {', MIN("' + column_name + '") AS min_value, MAX("' + column_name + '") AS max_value, AVG(CAST("' + column_name + '" AS FLOAT)) AS avg_value' if is_numeric else ''}
+                    COUNT({quoted_column}) AS non_null_count,
+                    COUNT(DISTINCT {quoted_column}) AS distinct_count
+                    {f', MIN({quoted_column}) AS min_value, MAX({quoted_column}) AS max_value, AVG(CAST({quoted_column} AS FLOAT)) AS avg_value' if is_numeric else ''}
                 FROM {quoted_table}
             """
 
@@ -1112,7 +1121,7 @@ def get_column_profile(
             }
 
             if not is_numeric:
-                top_sql = f'SELECT "{column_name}" AS value, COUNT(1) AS cnt FROM {quoted_table} GROUP BY "{column_name}" ORDER BY cnt DESC LIMIT 10'
+                top_sql = f'SELECT {quoted_column} AS value, COUNT(1) AS cnt FROM {quoted_table} GROUP BY {quoted_column} ORDER BY cnt DESC LIMIT 10'
                 with eng.connect() as connection:
                     top_rows = connection.execute(sa_text(top_sql)).fetchall()
                 result["top_values"] = [{"value": str(r[0]), "count": int(r[1])} for r in top_rows]
@@ -1228,7 +1237,7 @@ def upload_file_to_connection(
         except Exception as exc:
             logger.warning("Connection operation skipped: %s", exc)
         dest = os.path.join(folder_path, filename)
-        
+
         # Avoid redundant downloads/writes by checking if file already exists
         if os.path.exists(dest) and not overwrite:
             return {"status": "skipped", "message": f"File '{filename}' already exists on the server. Skipping upload.", "filename": filename}
@@ -1297,8 +1306,11 @@ def delete_connection_file(
 
     raw_folder = conn.connection_details.get("folder_path") or conn.connection_details.get("database") or "test_files"
     folder_path = resolve_file_connection_path(raw_folder)
-    filename = os.path.basename(filename) # Sanitize path traversal
-    filepath = os.path.join(folder_path, filename)
+    from app.core.config import resolve_file_within_root
+    try:
+        filepath = resolve_file_within_root(folder_path, filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if not os.path.exists(filepath):
         raise HTTPException(status_code=404, detail=f"File '{filename}' not found on server.")
@@ -1324,17 +1336,17 @@ def get_table_observability(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
-    
+
     config = db.query(models.TableObservabilityConfig).filter(
         models.TableObservabilityConfig.connection_id == connection_id,
         models.TableObservabilityConfig.table_name == table_name
     ).first()
-    
+
     logs = db.query(models.TableRowCountLog).filter(
         models.TableRowCountLog.connection_id == connection_id,
         models.TableRowCountLog.table_name == table_name
     ).order_by(models.TableRowCountLog.measured_at.desc()).limit(10).all()
-    
+
     return {
         "config": schemas.TableObservabilityConfigResponse.model_validate(config) if config else None,
         "logs": [schemas.TableRowCountLogResponse.model_validate(log) for log in logs]
@@ -1352,12 +1364,12 @@ def configure_table_observability(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
-    
+
     config = db.query(models.TableObservabilityConfig).filter(
         models.TableObservabilityConfig.connection_id == connection_id,
         models.TableObservabilityConfig.table_name == table_name
     ).first()
-    
+
     if not config:
         config = models.TableObservabilityConfig(
             tenant_id=conn.tenant_id,
@@ -1369,7 +1381,7 @@ def configure_table_observability(
     else:
         for key, value in config_in.model_dump(exclude_unset=True).items():
             setattr(config, key, value)
-            
+
     db.commit()
     db.refresh(config)
     return config
@@ -1385,15 +1397,15 @@ def run_table_observability_check(
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
     deps.require_resource_tenant(conn.tenant_id, current_user)
-    
+
     config = db.query(models.TableObservabilityConfig).filter(
         models.TableObservabilityConfig.connection_id == connection_id,
         models.TableObservabilityConfig.table_name == table_name
     ).first()
-    
+
     if not config or not config.enabled:
         raise HTTPException(status_code=400, detail="Observability is not enabled for this table")
-        
+
     from app.services.observability import run_observability_check_for_table
     try:
         run_observability_check_for_table(db, config)

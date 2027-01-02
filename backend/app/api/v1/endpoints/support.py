@@ -1,6 +1,5 @@
 import random
 import string
-import re
 import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -64,7 +63,16 @@ def submit_contact_inquiry(
     if not name_clean:
         raise HTTPException(status_code=400, detail="Full name is required.")
 
-    if not email_clean or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email_clean):
+    email_parts = email_clean.split("@")
+    email_valid = (
+        len(email_parts) == 2
+        and bool(email_parts[0])
+        and bool(email_parts[1])
+        and "." in email_parts[1]
+        and not any(char.isspace() for char in email_clean)
+        and email_parts[1].split(".")[-1] != ""
+    )
+    if not email_valid:
         raise HTTPException(status_code=400, detail="Please enter a valid work email address.")
 
     if len(msg_clean) < 5:
@@ -139,7 +147,7 @@ def list_contact_inquiries(
 ):
     if current_user.role not in ("superadmin", "tenant_admin"):
         raise HTTPException(status_code=403, detail="Admin permissions required.")
-    
+
     inquiries = db.query(models.ContactInquiry).order_by(models.ContactInquiry.id.desc()).limit(100).all()
     return inquiries
 
@@ -162,13 +170,13 @@ def create_support_ticket(
     db.add(ticket)
     db.commit()
     db.refresh(ticket)
-    
+
     # Log the support request
     logger.warning(
         f"[Support] New support ticket #{ticket.id} submitted for tenant {tenant_id} "
         f"by {current_user.email} (Severity: {body.severity})"
     )
-    
+
     return ticket
 
 @router.get("/tickets", response_model=List[TicketResponse])

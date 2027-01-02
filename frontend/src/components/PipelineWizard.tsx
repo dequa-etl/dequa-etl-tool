@@ -2742,7 +2742,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         closeNode();
         loadData();
       }
-    } catch (e) {
+    } catch {
       setError(`Failed to save pipeline. Check API connectivity or inputs.`);
     } finally {
       setLoading(false);

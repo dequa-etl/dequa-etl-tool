@@ -366,14 +366,14 @@ const App: React.FC = () => {
   const [setupChecked, setSetupChecked] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>(() => (localStorage.getItem('dequa_active_tab') as Tab) || 'dashboard');
-  
+
   const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
   const [verificationError, setVerificationError] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const verifyToken = params.get('token');
-    
+
     // Check if the URL indicates an email verification lander
     if (verifyToken && (window.location.pathname.includes('verify-email') || window.location.href.includes('verify-email'))) {
       const verify = async () => {
@@ -472,13 +472,13 @@ const App: React.FC = () => {
       };
       localStorage.setItem('dequa_user', JSON.stringify(demoUser));
       if (token) {
-        localStorage.setItem('dequa_token', token);
+        apiService.setToken(token);
       }
       setCurrentUser(demoUser);
       setGuidedTourOpen(true);
       setActiveTab('dashboard');
       toast.success("Enterprise Demo Loaded! Starting Guided Tour ⚡");
-      
+
       fetch(`${apiOrigin}/api/v1/setup/seed-demo`, {
         method: 'POST',
         headers: {
@@ -501,7 +501,7 @@ const App: React.FC = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('dequa_token') || ''}`
+          Authorization: `Bearer ${apiService.getToken()}`
         },
         body: JSON.stringify({ tenant_id: 1, reset_existing: false })
       });
@@ -736,7 +736,7 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!currentUser) return;
     fetch(`${apiOrigin}/api/v1/license/status`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('dequa_token')}` },
+      headers: { Authorization: `Bearer ${apiService.getToken()}` },
     })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
@@ -817,10 +817,10 @@ const App: React.FC = () => {
       await apiService.initialize();
       const saved = apiService.getCurrentUser();
       if (saved) {
-        const token = localStorage.getItem('dequa_token');
+        const token = apiService.getToken();
         const isRealJwt = !!token && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(token);
         if (!isRealJwt) {
-          localStorage.removeItem('dequa_token');
+          apiService.clearToken();
           localStorage.removeItem('dequa_user');
         } else {
           setCurrentUser(saved);
@@ -837,16 +837,16 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!currentUser) return;
     let cancelled = false;
-    
+
     Promise.all([
       apiService.getEnvironments(),
       apiService.getUserEnvironmentPermissions(currentUser.id).catch(() => [])
     ]).then(([envs, perms]) => {
       if (cancelled) return;
-      
+
       const isGlobalAdmin = ["superadmin", "tenant_admin"].includes(currentUser.role?.toLowerCase() || "");
       let allowedEnvs = envs;
-      
+
       if (!isGlobalAdmin) {
         const permMap = new Map(perms.map((p: any) => [p.environment_id, p.role]));
         allowedEnvs = envs.filter((env: EnvironmentConfig) => {
@@ -856,11 +856,11 @@ const App: React.FC = () => {
           return !!role;
         });
       }
-      
+
       if (allowedEnvs.length === 0) {
         allowedEnvs = envs;
       }
-      
+
       setEnvironments(allowedEnvs);
       setEnvironmentState(prev => {
         let nextId = prev;
@@ -904,7 +904,7 @@ const App: React.FC = () => {
     if (!oauthToken) return;
 
     window.history.replaceState({}, '', window.location.pathname);
-    localStorage.setItem('dequa_token', oauthToken);
+    apiService.setToken(oauthToken);
 
     const base = `${apiOrigin}/api/v1`;
 
@@ -918,7 +918,7 @@ const App: React.FC = () => {
           setTimeout(() => setShowOnboarding(true), 600);
         }
       })
-      .catch(() => { localStorage.removeItem('dequa_token'); });
+      .catch(() => { apiService.clearToken(); });
   }, []);
 
   // Ctrl+K and Global Command Event Listeners
@@ -926,11 +926,11 @@ const App: React.FC = () => {
     const keyHandler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); setSearchOpen(p => !p); }
     };
-    
+
     const toggleThemeHandler = () => setTheme(t => t === 'light' ? 'dark' : 'light');
     const showChangelogHandler = () => setShowChangelog(true);
     const showOnboardingHandler = () => setShowOnboarding(true);
-    
+
     const triggerAllHandler = async () => {
       try {
         const tenantId = currentUser?.tenant_id || 1;
@@ -953,7 +953,7 @@ const App: React.FC = () => {
     window.addEventListener('dequa:show-changelog', showChangelogHandler);
     window.addEventListener('dequa:show-onboarding', showOnboardingHandler);
     window.addEventListener('dequa:trigger-all-pipelines', triggerAllHandler);
-    
+
     return () => {
       window.removeEventListener('keydown', keyHandler);
       window.removeEventListener('dequa:toggle-theme', toggleThemeHandler);
@@ -1353,7 +1353,7 @@ const App: React.FC = () => {
                         )}
                       </div>
                     </div>
-                    
+
                     <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
                       {alerts.length === 0 ? (
                         <div className="p-6 text-center text-xs text-slate-400 dark:text-slate-500">
@@ -1364,7 +1364,7 @@ const App: React.FC = () => {
                           const isUnread = !alert.is_read;
                           const createdTime = alert.created_at ? new Date(alert.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
                           const createdDate = alert.created_at ? new Date(alert.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
-                          
+
                           const handleAlertClick = async () => {
                             try {
                               if (isUnread) {
@@ -1372,7 +1372,7 @@ const App: React.FC = () => {
                                 fetchAlerts();
                               }
                               setShowNotificationMenu(false);
-                              
+
                               if (alert.message.includes('assigned to') || alert.message.includes('Incident INC-')) {
                                 handleNav('incidents');
                               } else if (alert.pipeline_name) {
@@ -1415,7 +1415,7 @@ const App: React.FC = () => {
                         })
                       )}
                     </div>
-                    
+
                     <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 text-center">
                       <button
                         onClick={() => {
@@ -2109,7 +2109,7 @@ const App: React.FC = () => {
                 <X size={16} />
               </button>
             </div>
-            
+
             <div className="overflow-y-auto max-h-[400px] space-y-6 pr-1 font-sans">
               {/* Version 1.1.0 */}
               <div className="space-y-2">
@@ -2139,7 +2139,7 @@ const App: React.FC = () => {
                 </ul>
               </div>
             </div>
-            
+
             <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
               <button onClick={() => setShowChangelog(false)} className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2 text-xs font-semibold transition-colors">
                 Close

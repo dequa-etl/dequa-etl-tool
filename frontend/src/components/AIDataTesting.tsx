@@ -559,7 +559,8 @@ const ProfilerTool: React.FC<{ connections: any[]; pipelines: any[]; onLoading?:
                 checked={selected.has(i)}
                 onChange={() => {
                   const next = new Set(selected);
-                  next.has(i) ? next.delete(i) : next.add(i);
+                  if (next.has(i)) next.delete(i)
+                  else next.add(i)
                   setSelected(next);
                 }}
                 className="mt-0.5"
@@ -886,7 +887,11 @@ const MismatchTool: React.FC<{ tenantId: number; onLoading?: (v: boolean) => voi
 
   const analyze = async (applyPatch = false) => {
     if (!jobId) { toast.error('Pick a validation run first.'); return; }
-    applyPatch ? setApplying(true) : (setLoading(true), onLoading?.(true));
+    if (applyPatch) setApplying(true)
+    else {
+      setLoading(true)
+      onLoading?.(true)
+    }
     try {
       const res = await apiService.analyzeMismatches(Number(jobId), applyPatch);
       setResult(res);

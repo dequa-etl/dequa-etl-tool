@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.core.error_handling import public_error_payload
 from app.core.logging_config import setup_logging
 from app.core.middleware import RequestIDMiddleware, RateLimitMiddleware, IPAllowlistMiddleware, SecurityHeadersMiddleware
 from app.api.router import api_router
@@ -347,20 +348,20 @@ def get_metrics():
         "# HELP dequa_cpu_usage_percent CPU usage percentage of the application process.",
         "# TYPE dequa_cpu_usage_percent gauge",
         f"dequa_cpu_usage_percent {cpu_percent}",
-        
+
         "# HELP dequa_memory_rss_bytes Resident Set Size (RSS) memory consumption in bytes.",
         "# TYPE dequa_memory_rss_bytes gauge",
         f"dequa_memory_rss_bytes {memory_info.rss}",
-        
+
         "# HELP dequa_memory_vms_bytes Virtual Memory Size (VMS) consumption in bytes.",
         "# TYPE dequa_memory_vms_bytes gauge",
         f"dequa_memory_vms_bytes {memory_info.vms}",
-        
+
         "# HELP dequa_active_threads_count Total number of active threads running in the server process.",
         "# TYPE dequa_active_threads_count gauge",
         f"dequa_active_threads_count {threads}",
     ]
-    
+
     try:
         from app.mcp.telemetry import generate_prometheus_metrics
         mcp_metrics = generate_prometheus_metrics()
@@ -396,9 +397,15 @@ def readyz(db: Session = Depends(get_db)):
         return {"status": "ready", "database": "connected"}
     except Exception as e:
         from fastapi.responses import JSONResponse
+        error = public_error_payload(e, log_message="Database readiness check failed")
         return JSONResponse(
             status_code=503,
-            content={"status": "not ready", "database": "unreachable", "error": str(e)}
+            content={
+                "status": "not ready",
+                "database": "unreachable",
+                "error": error["error"],
+                "correlation_id": error["correlation_id"],
+            }
         )
     finally:
         db.close()
@@ -515,7 +522,8 @@ def debug_db(current_user: models.User = Depends(_deps.require_admin)):
         tenants = [{"id": t.id, "name": t.name} for t in db.query(models.Tenant).all()]
         return {"users": users, "tenants": tenants, "user_count": len(users)}
     except Exception as e:
-        return {"error": str(e)}
+        error = public_error_payload(e, log_message="Debug database endpoint failed")
+        return {"error": error["error"], "correlation_id": error["correlation_id"]}
     finally:
         db.close()
 
@@ -545,6 +553,9 @@ if not os.path.exists(_DIST_DIR):
     _DIST_DIR = "/app/frontend/dist"
 
 if os.path.exists(_DIST_DIR):
+    _DIST_ROOT = os.path.realpath(_DIST_DIR)
+    _DIST_INDEX = os.path.realpath(os.path.join(_DIST_ROOT, "index.html"))
+
     # Serve static assets (js, css, images) directly
     assets_dir = os.path.join(_DIST_DIR, "assets")
     if os.path.exists(assets_dir):
@@ -559,12 +570,12 @@ if os.path.exists(_DIST_DIR):
         # NOTE: /docs is intentionally served by the SPA (Documentation page).
         # Swagger UI lives at /api/docs (see FastAPI(docs_url=...) above).
         api_prefix = settings.API_V1_STR.lstrip("/")
-        if (path_name.startswith(api_prefix) or 
-            path_name.startswith("health") or 
-            path_name.startswith("metrics") or 
-            path_name.startswith("mcp") or 
-            path_name.startswith("openapi.json") or 
-            path_name.startswith("debug-db") or 
+        if (path_name.startswith(api_prefix) or
+            path_name.startswith("health") or
+            path_name.startswith("metrics") or
+            path_name.startswith("mcp") or
+            path_name.startswith("openapi.json") or
+            path_name.startswith("debug-db") or
             path_name.startswith("force-seed")):
             from fastapi import HTTPException
             raise HTTPException(status_code=404, detail="Not Found")
@@ -590,14 +601,18 @@ if os.path.exists(_DIST_DIR):
 
         # Confine to the dist root: an absolute path or an escaped relative path
         # must never resolve outside _DIST_DIR.
-        dist_root = os.path.realpath(_DIST_DIR)
+        dist_root = _DIST_ROOT
         try:
             real = os.path.realpath(os.path.join(dist_root, path_name))
         except (ValueError, OSError):
             # e.g. embedded NUL bytes -> reject rather than surface a 500
             from fastapi import HTTPException
             raise HTTPException(status_code=404, detail="Not Found")
-        if real != dist_root and not real.startswith(dist_root + os.sep):
+        try:
+            confined = os.path.commonpath((dist_root, real)) == dist_root
+        except ValueError:
+            confined = False
+        if not confined:
             from fastapi import HTTPException
             raise HTTPException(status_code=404, detail="Not Found")
 
@@ -609,7 +624,7 @@ if os.path.exists(_DIST_DIR):
                 response.headers["Expires"] = "0"
             return response
 
-        response = FileResponse(os.path.join(dist_root, "index.html"))
+        response = FileResponse(_DIST_INDEX)
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"

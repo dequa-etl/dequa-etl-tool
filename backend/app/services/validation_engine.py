@@ -307,26 +307,10 @@ def _q(identifier: str, db_type: str) -> str:
     db_lower = db_type.lower()
 
     if db_lower in ("snowflake", "oracle"):
-        import re
-        stripped = identifier
-        if stripped.startswith('"') and stripped.endswith('"'):
-            stripped = stripped[1:-1]
-        elif stripped.startswith('`') and stripped.endswith('`'):
-            stripped = stripped[1:-1]
-            
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_$]*$", stripped):
-            return stripped
-        return f'"{stripped}"'
-
-    if identifier.startswith('"') and identifier.endswith('"'):
-        return identifier
-    if identifier.startswith('`') and identifier.endswith('`'):
-        return identifier
-        
+        return f'"{identifier.replace(chr(34), chr(34) * 2)}"'
     if db_lower in ("mysql", "databricks"):
-        return f"`{identifier}`"
-            
-    return f'"{identifier}"'
+        return f"`{identifier.replace('`', '``')}`"
+    return f'"{identifier.replace(chr(34), chr(34) * 2)}"'
 
 
 def _qt(table: str, db_type: str) -> str:
@@ -352,7 +336,7 @@ def _append_watermark_filter(sql: str, watermark_col: str, watermark_val: str, q
         return sql
     col_ref = f"{alias}.{quote_fn(watermark_col)}" if alias else quote_fn(watermark_col)
     cond = f"{col_ref} > '{watermark_val}'"
-    
+
     upper_sql = sql.upper()
     if " WHERE " in upper_sql:
         parts = sql.split(" WHERE ", 1)
@@ -813,6 +797,7 @@ class _DuckDBSFTPEngine:
 
     def _build(self):
         import io, duckdb, paramiko, pandas as pd
+        from app.core.ssh import create_verified_ssh_client
         d = self._d
         host = self._resolve_host(d.get("host", ""))
         port = int(d.get("port", 22))
@@ -824,8 +809,7 @@ class _DuckDBSFTPEngine:
         if d.get("ssh_pkey"):
             pkey = paramiko.RSAKey.from_private_key(io.StringIO(d["ssh_pkey"]))
 
-        client = paramiko.SSHClient()
-        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        client = create_verified_ssh_client()
         client.connect(hostname=host, port=port, username=username,
                        password=password, pkey=pkey, timeout=30)
         sftp = client.open_sftp()
@@ -1614,14 +1598,14 @@ def execute_validation_job(job_id: int, db: Session):
             models.ValidationJob.completed_at.isnot(None),
             models.ValidationJob.started_at.isnot(None)
         ).order_by(models.ValidationJob.completed_at.desc()).limit(10).all()
-        
+
         if prev_jobs:
             total_sec = 0
             for pj in prev_jobs:
                 dur = (pj.completed_at - pj.started_at).total_seconds()
                 total_sec += max(0, dur)
             job.estimated_duration_seconds = int(total_sec / len(prev_jobs))
-            
+
             # Predict failure probability
             fail_count = sum(1 for pj in prev_jobs if pj.status == "failed")
             fail_ratio = fail_count / len(prev_jobs)
@@ -1629,7 +1613,7 @@ def execute_validation_job(job_id: int, db: Session):
             for idx, pj in enumerate(prev_jobs[:3]):
                 if pj.status == "failed":
                     recent_fail_weight += (0.4 if idx == 0 else 0.3 if idx == 1 else 0.2)
-            
+
             # Compute variance risk
             duration_risk = 0.0
             if len(prev_jobs) >= 3:
@@ -1637,7 +1621,7 @@ def execute_validation_job(job_id: int, db: Session):
                 avg_prev = sum(durations[1:]) / len(durations[1:])
                 if avg_prev > 0 and durations[0] > 1.5 * avg_prev:
                     duration_risk = 0.15
-            
+
             predictive_fail_pct = int(min(1.0, (fail_ratio * 0.4) + (recent_fail_weight * 0.45) + duration_risk) * 100)
         else:
             job.estimated_duration_seconds = 15  # default estimate
@@ -1780,11 +1764,11 @@ def execute_validation_job(job_id: int, db: Session):
                 with _engine_ctx(source_conn) as s_eng, _engine_ctx(target_conn) as t_eng:
                     src_cols = _col_names(s_eng, src_table)
                     tgt_cols = _col_names(t_eng, tgt_table)
-                    
+
                     src_cols_lower = [c.lower() for c in src_cols]
                     tgt_cols_lower = [c.lower() for c in tgt_cols]
                     wm_lower = watermark_col.lower()
-                    
+
                     if wm_lower not in src_cols_lower or wm_lower not in tgt_cols_lower:
                         log(f"Warning: Watermark column '{watermark_col}' is missing in source or target schema. Falling back to FULL validation mode.")
                         is_incremental = False
@@ -2050,7 +2034,7 @@ def execute_validation_job(job_id: int, db: Session):
                         target_value="(absent)",
                         is_anomaly=True,
                     )
-                
+
                 # E6: Enforce SLA Contract schema constraints
                 if getattr(pipeline, "contract_yaml", None):
                     try:
@@ -2198,7 +2182,7 @@ def execute_validation_job(job_id: int, db: Session):
                         for col in valid_cols:
                             parts.append(f"SUM(CASE WHEN {qfn(col)} IS NULL THEN 1 ELSE 0 END)")
                             parts.append(f"COUNT(1) - COUNT(DISTINCT {qfn(col)})")
-                        
+
                         run_fn = run_db_query_src if side == "source" else run_db_query_tgt
                         try:
                             rows = _fetchmany(eng, run_fn(f"SELECT {', '.join(parts)} FROM {qtfn(tbl)}"), n=1)
@@ -2283,7 +2267,7 @@ def execute_validation_job(job_id: int, db: Session):
                         # Skip COUNT(DISTINCT) for large tables (>= 50,000 rows) or when there are many compare columns (>= 5)
                         # to prevent severe performance degradation on large string/text aggregations.
                         use_distinct = max(src_count, tgt_count) < 50000 and len(valid_pairs) < 5
-                        
+
                         for sc, tc in valid_pairs:
                             if use_distinct:
                                 src_agg_parts += [f"COUNT({qs(sc)})", f"COUNT(DISTINCT {qs(sc)})", f"MIN({qs(sc)})", f"MAX({qs(sc)})"]
@@ -2600,13 +2584,13 @@ def execute_validation_job(job_id: int, db: Session):
                             try:
                                 mismatch_count = _scalar(src_eng,
                                     run_db_query_src(f"SELECT COUNT(1) FROM {qts(src_table)} s JOIN {qtt(tgt_table)} t ON {join_cond} WHERE {where_parts}", alias="s"))
-                                    
+
                                 if mismatch_count > 0:
                                     anomalies.append(f"Value mismatches: {mismatch_count:,} rows have different values in compare columns.")
                                     total_failed_rows += mismatch_count
                                     add_result(metric_name="value_mismatch_row_count",
                                                source_value=str(mismatch_count), target_value="0", is_anomaly=True)
-                                        
+
                                     # Fetch sample mismatched rows (all compare columns)
                                     select_cols = ", ".join(
                                         f"s.{qs(sc)} as src_{sc}, t.{qt(tc)} as tgt_{tc}" for sc, tc in valid_pairs
@@ -2788,25 +2772,25 @@ def execute_validation_job(job_id: int, db: Session):
                                 valid_rules = []
                                 select_exprs = []
                                 cond_exprs = []
-                                    
+
                                 for idx, item in enumerate(compare_cols):
                                     if isinstance(item, dict) and "sources" in item:
                                         # Shape-3 Aggregation comparison
                                         sources = item["sources"]
                                         target  = item["target"]
                                         formula = item.get("formula", "SUM").upper()
-                                            
+
                                         v_sources = [s for s in sources if s in src_cols]
                                         if not v_sources or target not in tgt_cols:
                                             continue
-                                                
+
                                         if formula == "SUM":
                                             s_expr = " + ".join(f'COALESCE(TRY_CAST(s."{s}" AS DOUBLE), 0)' for s in v_sources)
                                         else:
                                             s_expr = " + ".join(f'COALESCE(TRY_CAST(s."{s}" AS DOUBLE), 0)' for s in v_sources)
-                                                
+
                                         t_expr = f'COALESCE(TRY_CAST(t."{target}" AS DOUBLE), 0)'
-                                            
+
                                         select_exprs.append(f'({s_expr}) AS src_val_{idx}')
                                         select_exprs.append(f'({t_expr}) AS tgt_val_{idx}')
                                         cond_exprs.append(f'ROUND({s_expr}, 4) IS DISTINCT FROM ROUND({t_expr}, 4)')
@@ -2818,7 +2802,7 @@ def execute_validation_job(job_id: int, db: Session):
                                         if sc in src_cols and tc in tgt_cols:
                                             select_exprs.append(f's."{sc}" AS "src_{sc}"')
                                             select_exprs.append(f't."{tc}" AS "tgt_{tc}"')
-                                                
+
                                             cond = (
                                                 f'CASE WHEN TRY_CAST(s."{sc}" AS DOUBLE) IS NOT NULL AND TRY_CAST(t."{tc}" AS DOUBLE) IS NOT NULL '
                                                 f'THEN ROUND(TRY_CAST(s."{sc}" AS DOUBLE), 4) IS DISTINCT FROM ROUND(TRY_CAST(t."{tc}" AS DOUBLE), 4) '
@@ -2826,16 +2810,16 @@ def execute_validation_job(job_id: int, db: Session):
                                             )
                                             cond_exprs.append(cond)
                                             valid_rules.append((idx, sc, tc, "Value Mismatch"))
-                                                
+
                                 if valid_rules and cond_exprs:
                                     where_clause = " OR ".join(cond_exprs)
                                     select_clause = ", ".join([f's."{pk}"'] + select_exprs)
-                                        
+
                                     mismatch_query = f'SELECT {select_clause} FROM src_file s JOIN tgt_file t ON {jcond} WHERE {where_clause}'
-                                        
+
                                     val_mismatch_rows = shared.execute(mismatch_query).fetchall()
                                     val_mismatch_cnt = len(val_mismatch_rows)
-                                        
+
                                     if val_mismatch_cnt > 0:
                                         anomalies.append(f"Value mismatches: {val_mismatch_cnt:,} rows have different values in compare columns.")
                                         total_failed_rows += val_mismatch_cnt
@@ -2862,7 +2846,7 @@ def execute_validation_job(job_id: int, db: Session):
                                             for idx, src_name, tgt_name, match_type in valid_rules:
                                                 sv = row[1 + idx * 2]
                                                 tv = row[2 + idx * 2]
-                                                    
+
                                                 is_mismatch = False
                                                 try:
                                                     if sv is not None and tv is not None:
@@ -2871,7 +2855,7 @@ def execute_validation_job(job_id: int, db: Session):
                                                         is_mismatch = sv != tv
                                                 except (ValueError, TypeError):
                                                     is_mismatch = str(sv).strip() != str(tv).strip()
-                                                        
+
                                                 if is_mismatch and len(mismatch_samples) < 25:
                                                     mismatch_samples.append({
                                                         "key": key_val, "column": src_name,
@@ -3169,19 +3153,19 @@ def execute_validation_job(job_id: int, db: Session):
                                     else:
                                         parent_tbl = parts[0]
                                         parent_key = "id"
-                                    
+
                                     q_child_col = qfn(col)
                                     q_parent_tbl = qtfn(parent_tbl)
                                     q_parent_key = qfn(parent_key)
                                     q_child_tbl = qtfn(tbl)
-                                    
+
                                     fail_count = _scalar(eng, run_fn(
                                         f"SELECT COUNT(1) FROM {q_child_tbl} "
                                         f"WHERE {q_child_col} IS NOT NULL AND {q_child_col} NOT IN "
                                         f"(SELECT {q_parent_key} FROM {q_parent_tbl})"
                                     ))
                                     fail_msg = f"{fail_count:,} orphaned foreign key references."
-                                    
+
                                     if fail_count > 0:
                                         try:
                                             sample_rows = _fetchmany(eng, run_fn(
@@ -3546,7 +3530,7 @@ def execute_validation_job(job_id: int, db: Session):
         if row_samples and not unacknowledged_keys:
             # Filter out row-level anomalies if they are all acknowledged
             anomalies = [
-                a for a in anomalies 
+                a for a in anomalies
                 if not any(kw in a.lower() for kw in ["differ", "differing", "null", "duplicate", "orphan", "mismatch", "unmatched"])
             ]
 
@@ -3566,7 +3550,7 @@ def execute_validation_job(job_id: int, db: Session):
                             current_metrics[res.metric_name] = val
                     except ValueError:
                         pass
-            
+
             if current_metrics:
                 from app.services.anomaly_detection import AnomalyDetector
                 ml_anomalies = AnomalyDetector.detect_anomalies(db, pipeline.id, current_metrics)
@@ -3699,7 +3683,7 @@ def execute_validation_job(job_id: int, db: Session):
             job.current_step = "Cancelled"
         elif job.status in ("failed", "mismatch"):
             job.current_step = "Failed" if job.status == "failed" else "Completed with Mismatches"
-            
+
             # Automatically create Incident on failure/mismatch (E13 & E14)
             try:
                 failed_rows_cnt = total_failed_rows if 'total_failed_rows' in locals() else 0
@@ -3711,13 +3695,13 @@ def execute_validation_job(job_id: int, db: Session):
                     incident_desc += f" Detected {failed_rows_cnt} anomalous row(s) during checks."
                 if job.ai_root_cause_analysis:
                     incident_desc += f"\n\nRoot Cause Analysis:\n{job.ai_root_cause_analysis}"
-                
+
                 existing_incident = db.query(models.Incident).filter(
                     models.Incident.pipeline_id == pipeline.id,
                     models.Incident.job_id == job.id,
                     models.Incident.status == "open"
                 ).first()
-                
+
                 if not existing_incident:
                     incident = models.Incident(
                         tenant_id=tenant_id,
@@ -4362,7 +4346,7 @@ def _run_mixed_checks(
             # Skip COUNT(DISTINCT) for large tables (>= 50,000 rows) or when there are many compare columns (>= 5)
             # to prevent severe performance degradation on large string/text aggregations.
             use_distinct = db_count < 50000 and len(valid_pairs) < 5
-            
+
             db_agg_parts = []
             for _, _, _, dbc in valid_pairs:
                 if use_distinct:
@@ -4483,7 +4467,7 @@ def _run_mixed_checks(
 def _generate_plain_english_summary(anomalies: list) -> str:
     if not anomalies:
         return "All validation checks passed successfully. No anomalies were found."
-    
+
     english_rules = []
     for anomaly in anomalies:
         anom_lower = anomaly.lower()
@@ -4507,7 +4491,7 @@ def _generate_plain_english_summary(anomalies: list) -> str:
             english_rules.append(f"- **Custom Assertion Failure**: A custom SQL business rule failed: {anomaly}.")
         else:
             english_rules.append(f"- **Validation Warning**: {anomaly}")
-            
+
     summary = "Based on our automated review, here is what went wrong in plain English:\n\n" + "\n".join(english_rules)
     return summary
 
@@ -4517,23 +4501,23 @@ def _generate_suggested_sql_fixes(anomalies: list, pipeline) -> str:
     tgt_tbl = pipeline.target_table
     key_cols = pipeline.key_columns or ["id"]
     comp_cols = pipeline.compare_columns or []
-    
+
     pk = key_cols[0] if key_cols else "id"
     join_cond = " AND ".join(f"src.{k} = tgt.{k}" for k in key_cols) if key_cols else "src.id = tgt.id"
-    
+
     sql_blocks = []
     anom_text = "\n".join(anomalies).lower()
-    
+
     if "missing from target" in anom_text or "row count mismatch" in anom_text or "orphan" in anom_text:
         sql_blocks.append(f"""-- 🔍 Query to isolate source rows missing from target (orphans)
-SELECT src.* 
+SELECT src.*
 FROM {src_tbl} src
 LEFT JOIN {tgt_tbl} tgt ON {join_cond}
 WHERE {" AND ".join(f"tgt.{k} IS NULL" for k in key_cols)};""")
 
     if "orphan rows in target" in anom_text or "row count mismatch" in anom_text:
         sql_blocks.append(f"""-- 🔍 Query to isolate target rows missing from source (extra rows)
-SELECT tgt.* 
+SELECT tgt.*
 FROM {tgt_tbl} tgt
 LEFT JOIN {src_tbl} src ON {join_cond}
 WHERE {" AND ".join(f"src.{k} IS NULL" for k in key_cols)};""")
@@ -4562,17 +4546,17 @@ WHERE src.{sc} <> tgt.{tc} OR (src.{sc} IS NULL AND tgt.{tc} IS NOT NULL) OR (sr
 
     if "duplicate" in anom_text:
         sql_blocks.append(f"""-- 🔍 Query to find duplicates on the primary key '{pk}' in the source table
-SELECT {pk}, COUNT(1) 
-FROM {src_tbl} 
-GROUP BY {pk} 
+SELECT {pk}, COUNT(1)
+FROM {src_tbl}
+GROUP BY {pk}
 HAVING COUNT(1) > 1;""")
-        
+
     if "null" in anom_text:
         sql_blocks.append(f"""-- 🔍 Query to find records with null primary keys '{pk}' in the source table
-SELECT * 
-FROM {src_tbl} 
+SELECT *
+FROM {src_tbl}
 WHERE {pk} IS NULL;""")
-        
+
     # If no specific rule matches, provide a general validation query
     if not sql_blocks:
         sql_blocks.append(f"""-- 🔍 General comparison query (inspect rows from both tables side-by-side)
@@ -4580,7 +4564,7 @@ SELECT src.*, tgt.*
 FROM {src_tbl} src
 FULL OUTER JOIN {tgt_tbl} tgt ON {join_cond}
 LIMIT 50;""")
-        
+
     lines = [
         "Below are copyable SQL queries to execute on your database console to debug or resolve these anomalies:",
         ""
@@ -4590,7 +4574,7 @@ LIMIT 50;""")
         lines.append(block)
         lines.append("```")
         lines.append("")
-        
+
     return "\n".join(lines)
 
 
@@ -4644,7 +4628,7 @@ def _friendly_ai_error(err: Exception) -> str:
 
 def _build_fallback_analysis(anomalies: list, logs: list, pipeline) -> str:
     lines = []
-    
+
     # 1. Plain English Explanation
     lines += [
         "### Plain English Explanation",
@@ -4691,5 +4675,5 @@ def _build_fallback_analysis(anomalies: list, logs: list, pipeline) -> str:
         _generate_suggested_sql_fixes(anomalies, pipeline),
         ""
     ]
-    
+
     return "\n".join(lines)

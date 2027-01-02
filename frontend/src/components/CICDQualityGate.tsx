@@ -109,7 +109,7 @@ export const CICDQualityGate: React.FC = () => {
           toast.error('PR Quality Gate Blocked (Contract Violation)');
         }
       }
-    } catch (err) {
+    } catch {
       toast.error('Simulation failed');
     } finally {
       setSimEvaluating(false);

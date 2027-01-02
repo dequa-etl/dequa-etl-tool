@@ -13,6 +13,7 @@ from pydantic import field_serializer
 from app.database.session import get_db
 from app.database import models
 from app.api import deps
+from app.core.error_handling import public_error_detail
 from app.services.orchestration_service import (
     get_orchestration_manager,
     WorkflowStatus,
@@ -100,7 +101,7 @@ def create_workflow(
 ):
     """Create a new orchestration workflow."""
     manager = get_orchestration_manager()
-    
+
     workflow, result = manager.create_workflow(
         db=db,
         tenant_id=current_user.tenant_id,
@@ -111,10 +112,10 @@ def create_workflow(
         event_triggers=workflow_data.event_triggers,
         created_by=current_user.email,
     )
-    
+
     if result["status"] == "error":
         raise HTTPException(status_code=400, detail=result.get("message", "Creation failed"))
-    
+
     return workflow
 
 
@@ -127,11 +128,11 @@ def list_workflows(
 ):
     """List all workflows for a tenant."""
     deps.require_tenant_access(tenant_id, current_user)
-    
+
     manager = get_orchestration_manager()
     workflow_status = WorkflowStatus(status) if status else None
     workflows = manager.list_workflows(db, tenant_id, status=workflow_status)
-    
+
     return workflows
 
 
@@ -202,7 +203,10 @@ def validate_workflow_definition(
             ],
         }
     except Exception as e:
-        return {"valid": False, "errors": [str(e)]}
+        return {
+            "valid": False,
+            "errors": [public_error_detail(e, message="Workflow validation failed", log_message="Workflow validation failed")],
+        }
 
 
 @router.get("/node-types")
@@ -226,10 +230,10 @@ def get_workflow(
     """Get a workflow by ID."""
     manager = get_orchestration_manager()
     workflow = manager.get_workflow(db, workflow_id)
-    
+
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    
+
     deps.require_resource_tenant(workflow.tenant_id, current_user)
     return workflow
 
@@ -244,27 +248,30 @@ def update_workflow(
     """Update a workflow (only draft workflows)."""
     manager = get_orchestration_manager()
     workflow = manager.get_workflow(db, workflow_id)
-    
+
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    
+
     deps.require_resource_tenant(workflow.tenant_id, current_user)
-    
+
     if workflow.status != WorkflowStatus.DRAFT.value:
         raise HTTPException(status_code=400, detail="Only draft workflows can be updated")
-    
+
     update_data = workflow_update.model_dump(exclude_unset=True)
-    
+
     # Validate YAML if provided
     if "definition_yaml" in update_data:
         try:
             manager.engine.parse_workflow(update_data["definition_yaml"])
         except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Invalid workflow definition: {str(e)}")
-    
+            raise HTTPException(
+                status_code=400,
+                detail=public_error_detail(e, message="Invalid workflow definition", log_message="Workflow definition parse failed"),
+            )
+
     for key, value in update_data.items():
         setattr(workflow, key, value)
-    
+
     db.commit()
     db.refresh(workflow)
     return workflow
@@ -279,10 +286,13 @@ def deploy_workflow(
     """Deploy (activate) a workflow."""
     manager = get_orchestration_manager()
     result = manager.deploy_workflow(db, workflow_id)
-    
+
     if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result.get("message", "Deployment failed"))
-    
+        raise HTTPException(
+            status_code=400,
+            detail=public_error_detail(log_message="Workflow deployment failed"),
+        )
+
     return result
 
 
@@ -296,10 +306,13 @@ def trigger_workflow(
     """Manually trigger a workflow run."""
     manager = get_orchestration_manager()
     result = manager.trigger_workflow(db, workflow_id, request.trigger_payload, triggered_by="api")
-    
+
     if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result.get("message", "Trigger failed"))
-    
+        raise HTTPException(
+            status_code=400,
+            detail=public_error_detail(log_message="Workflow trigger failed"),
+        )
+
     return result
 
 
@@ -311,18 +324,18 @@ def pause_workflow(
 ):
     """Pause an active workflow."""
     workflow = db.query(models.OrchestrationWorkflow).filter(models.OrchestrationWorkflow.id == workflow_id).first()
-    
+
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    
+
     deps.require_resource_tenant(workflow.tenant_id, current_user)
-    
+
     if workflow.status != WorkflowStatus.ACTIVE.value:
         raise HTTPException(status_code=400, detail="Only active workflows can be paused")
-    
+
     workflow.status = WorkflowStatus.PAUSED.value
     db.commit()
-    
+
     return {"status": "success", "message": "Workflow paused"}
 
 
@@ -334,18 +347,18 @@ def resume_workflow(
 ):
     """Resume a paused workflow."""
     workflow = db.query(models.OrchestrationWorkflow).filter(models.OrchestrationWorkflow.id == workflow_id).first()
-    
+
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    
+
     deps.require_resource_tenant(workflow.tenant_id, current_user)
-    
+
     if workflow.status != WorkflowStatus.PAUSED.value:
         raise HTTPException(status_code=400, detail="Only paused workflows can be resumed")
-    
+
     workflow.status = WorkflowStatus.ACTIVE.value
     db.commit()
-    
+
     return {"status": "success", "message": "Workflow resumed"}
 
 
@@ -357,18 +370,18 @@ def delete_workflow(
 ):
     """Delete a workflow."""
     workflow = db.query(models.OrchestrationWorkflow).filter(models.OrchestrationWorkflow.id == workflow_id).first()
-    
+
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    
+
     deps.require_resource_tenant(workflow.tenant_id, current_user)
-    
+
     # Delete associated runs
     db.query(models.OrchestrationRun).filter(models.OrchestrationRun.workflow_id == workflow_id).delete()
-    
+
     db.delete(workflow)
     db.commit()
-    
+
     return {"detail": "Workflow deleted successfully"}
 
 
@@ -382,10 +395,10 @@ def get_workflow_runs(
     """Get run history for a workflow."""
     manager = get_orchestration_manager()
     workflow = manager.get_workflow(db, workflow_id)
-    
+
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
-    
+
     deps.require_resource_tenant(workflow.tenant_id, current_user)
     runs = manager.get_run_history(db, workflow_id, limit)
 

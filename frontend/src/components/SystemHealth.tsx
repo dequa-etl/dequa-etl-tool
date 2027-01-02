@@ -466,7 +466,7 @@ export const SystemHealth: React.FC = () => {
         const usageData = await apiService.getAiUsage();
         if (usageData) setAiUsage(usageData);
       } catch { /* non-critical */ }
-    } catch (err) {
+    } catch {
       pushEvent('System', 'Health probe failed', 'error');
 
       const serviceName = 'Backend API';

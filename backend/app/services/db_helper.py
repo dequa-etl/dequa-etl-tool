@@ -41,9 +41,27 @@ _READ_ONLY_KEYWORDS = {"SELECT", "WITH", "EXPLAIN"}
 
 def _strip_sql_comments(sql_query: str) -> str:
     """Remove /* */ and -- comments so the first-keyword gate cannot be bypassed."""
-    s = re.sub(r"/\*.*?\*/", " ", sql_query or "", flags=re.DOTALL)
-    s = re.sub(r"--[^\n]*", " ", s)
-    return s
+    s = sql_query or ""
+    result: List[str] = []
+    index = 0
+    while index < len(s):
+        if s.startswith("/*", index):
+            end = s.find("*/", index + 2)
+            if end < 0:
+                break
+            result.append(" ")
+            index = end + 2
+            continue
+        if s.startswith("--", index):
+            end = s.find("\n", index + 2)
+            if end < 0:
+                break
+            result.append(" ")
+            index = end
+            continue
+        result.append(s[index])
+        index += 1
+    return "".join(result)
 
 
 def _split_statements(sql_query: str) -> List[str]:
@@ -144,7 +162,7 @@ def get_table_columns(table_name: str) -> List[Dict[str, Any]]:
 def get_public_tables() -> List[Dict[str, Any]]:
     """Returns all public tables in PostgreSQL with row count and disk size."""
     sql = """
-        SELECT 
+        SELECT
             t.table_name,
             COALESCE(c.reltuples::bigint, 0) as estimated_rows,
             pg_size_pretty(pg_total_relation_size(quote_ident(t.table_name))) as total_size,

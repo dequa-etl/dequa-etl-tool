@@ -19,6 +19,7 @@ from app.services.llm_client import (
     DEFAULT_MODELS
 )
 from app.services.model_eval_service import validate_custom_url
+from app.core.error_handling import public_error_detail
 
 logger = logging.getLogger(__name__)
 
@@ -138,11 +139,11 @@ def calculate_token_usage(prompt_text: str, completion_text: str, provider: str 
     prompt_tokens = math.ceil(len(prompt_text) / 3.8) if prompt_text else 0
     completion_tokens = math.ceil(len(completion_text) / 3.8) if completion_text else 0
     total_tokens = prompt_tokens + completion_tokens
-    
+
     provider_lower = provider.lower() if provider else "ollama"
     cost = 0.0
     model = "unknown"
-    
+
     if provider_lower == "openai":
         # Rates for gpt-4o: $5.00/1M input, $15.00/1M output
         cost = (prompt_tokens * 0.000005) + (completion_tokens * 0.000015)
@@ -167,7 +168,7 @@ def calculate_token_usage(prompt_text: str, completion_text: str, provider: str 
         # Ollama local models are free
         cost = 0.0
         model = "mistral"
-        
+
     return {
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
@@ -194,8 +195,8 @@ def generate_pyspark_test(
     current_user: models.User = Depends(deps.get_current_active_user)
 ):
     """
-    Triggers the Test Generation Agent. 
-    It now fetches the connection details from the DB based on IDs 
+    Triggers the Test Generation Agent.
+    It now fetches the connection details from the DB based on IDs
     and enriches the context before calling the AI.
     """
     # 1. Fetch Source Connection details
@@ -222,7 +223,7 @@ def generate_pyspark_test(
         "table": req.source_table,
         "columns": req.source_columns
     }
-    
+
     target_context = {
         "db_type": target_conn.db_type,
         "table": req.target_table,
@@ -291,7 +292,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
         # Wait for the client to send the context payload
         data = await websocket.receive_json()
         provider_choice = data.get("provider", "ollama")
-        
+
         # 1. Open Session and retrieve Connection Metadata
         db = SessionLocal()
         source_conn_name = "SQLite Bronze Source"
@@ -300,7 +301,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
         target_db_type = "sqlite"
         source_conn = None
         target_conn = None
-        
+
         try:
             source_conn = db.query(models.DataConnection).filter(
                 models.DataConnection.id == data.get("source_connection_id"),
@@ -324,25 +325,25 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
         # 2. Start Real-time Logging Stream over WebSockets
         await websocket.send_text("⚡ Initiating AI Test Generation Specialist...")
         await asyncio.sleep(0.05)
-        
+
         await websocket.send_text(f"🔍 Analyzing source database schema properties for connection '{source_conn_name}' (type: {source_db_type})...")
         await asyncio.sleep(0.05)
-        
+
         source_cols = data.get("source_columns", [])
         if not source_cols:
             source_cols = ["id", "amount", "date"]
         await websocket.send_text(f"👉 Discovered source columns: {source_cols} on table '{data.get('source_table')}'")
         await asyncio.sleep(0.05)
-        
+
         await websocket.send_text(f"🔍 Analyzing target database schema properties for connection '{target_conn_name}' (type: {target_db_type})...")
         await asyncio.sleep(0.05)
-        
+
         target_cols = data.get("target_columns", [])
         if not target_cols:
             target_cols = ["id", "total_amount", "date"]
         await websocket.send_text(f"👉 Discovered target columns: {target_cols} on table '{data.get('target_table')}'")
         await asyncio.sleep(0.05)
-        
+
         await websocket.send_text("🔀 Deciding schema mappings and primary key alignment rules...")
         await asyncio.sleep(0.05)
 
@@ -352,13 +353,13 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
             "table": data.get("source_table"),
             "columns": source_cols
         }
-        
+
         target_context = {
             "db_type": target_db_type,
             "table": data.get("target_table"),
             "columns": target_cols
         }
-        
+
         script = None
         crew_failed_reason = None
         provider_used = provider_choice.lower()
@@ -395,19 +396,19 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
             await asyncio.sleep(0.05)
             await websocket.send_text("🔌 Shifting automatically to high-fidelity Local Code Synthesizer...")
             await asyncio.sleep(0.05)
-            
+
             # Local Synthesizer Fallback
             source_table = data.get("source_table", "BRONZE_SALES")
             target_table = data.get("target_table", "GOLD_SALES_AGG")
             business_req = data.get("business_requirements", "Reconcile sales data parity")
-            
+
             # Extract key columns & compare columns
             key_columns = data.get("key_columns", "id")
             if isinstance(key_columns, str):
                 keys_list = [k.strip() for k in key_columns.split(",") if k.strip()]
             else:
                 keys_list = key_columns
-                
+
             compare_columns = data.get("compare_columns", "amount, total_amount, date")
             if isinstance(compare_columns, str):
                 comp_list = [c.strip() for c in compare_columns.split(",") if c.strip()]
@@ -419,12 +420,12 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
             await websocket.send_text(f"  - Key Join keys: {keys_list}")
             await websocket.send_text(f"  - Compare fields: {comp_list}")
             await asyncio.sleep(0.05)
-            
+
             await websocket.send_text("✍️ Synthesizing highly optimized Python PySpark reconciliation script...")
             await asyncio.sleep(0.05)
             await websocket.send_text("⚙️ Injecting schema assertion test routines and log formatters...")
             await asyncio.sleep(0.05)
-            
+
             script_lines = [
                 f'# =========================================================================',
                 f'# 🚀 AUTO-GENERATED DEQUA ETL RECONCILIATION TEST SCRIPT',
@@ -446,7 +447,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                 f'    print("[INFO] Verification Field List: {comp_list}")',
                 f'',
             ]
-            
+
             # Inject connections details into python script for absolute realism!
             if source_conn and source_conn.connection_details:
                 src_details = source_conn.connection_details
@@ -458,7 +459,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                 script_lines.append(f'    # 1. Source Connection Defaults')
                 script_lines.append(f'    src_host = "localhost"')
                 script_lines.append(f'    src_db = "etl_saas.db"')
-                
+
             if target_conn and target_conn.connection_details:
                 tgt_details = target_conn.connection_details
                 script_lines.append(f'    # 2. Target Database Parameters ({target_db_type})')
@@ -469,13 +470,13 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                 script_lines.append(f'    # 2. Target Connection Defaults')
                 script_lines.append(f'    tgt_host = "localhost"')
                 script_lines.append(f'    tgt_db = "etl_saas.db"')
-            
+
             script_lines.extend([
                 f'',
                 f'    # 3. Connection and Loading DataFrames',
                 f'    try:',
             ])
-            
+
             # Source engine load snippet
             if source_db_type == 'sqlite':
                 script_lines.append(f'        src_engine = create_engine(f"sqlite:///{{src_db}}")')
@@ -484,7 +485,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                 script_lines.append(f'        src_engine = create_engine(f"{source_db_type}://{{src_user}}@{{src_host}}/{{src_db}}")')
             script_lines.append(f'        df_src = pd.read_sql("SELECT * FROM {source_table}", src_engine)')
             script_lines.append(f'        print(f"[SUCCESS] Loaded {{len(df_src)}} source rows from {source_table}.")')
-            
+
             # Target engine load snippet
             if target_db_type == 'sqlite':
                 script_lines.append(f'        tgt_engine = create_engine(f"sqlite:///{{tgt_db}}")')
@@ -493,7 +494,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                 script_lines.append(f'        tgt_engine = create_engine(f"{target_db_type}://{{tgt_user}}@{{tgt_host}}/{{tgt_db}}")')
             script_lines.append(f'        df_tgt = pd.read_sql("SELECT * FROM {target_table}", tgt_engine)')
             script_lines.append(f'        print(f"[SUCCESS] Loaded {{len(df_tgt)}} target rows from {target_table}.")')
-            
+
             script_lines.extend([
                 f'    except Exception as e:',
                 f'        print(f"[ERROR] Failed to load data tables: {{e}}")',
@@ -530,7 +531,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                 f'        # Column-level value comparisons',
                 f'        mismatches_found = 0',
             ])
-            
+
             for field in comp_list:
                 src_f = field
                 tgt_f = field
@@ -538,7 +539,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                     parts = field.split("->")
                     src_f = parts[0].strip()
                     tgt_f = parts[1].strip()
-                
+
                 script_lines.extend([
                     f'        if "{src_f}_src" in merged.columns and "{tgt_f}_tgt" in merged.columns:',
                     f'            mismatch = merged[merged["{src_f}_src"] != merged["{tgt_f}_tgt"]]',
@@ -548,7 +549,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
                     f'            else:',
                     f'                print("[SUCCESS] Field mapping {src_f} -> {tgt_f} reconciles fully.")',
                 ])
-                
+
             script_lines.extend([
                 f'        ',
                 f'        if mismatches_found > 0 or len(source_only) > 0 or diff > 0:',
@@ -571,7 +572,7 @@ async def websocket_generate_test(websocket: WebSocket, token: Optional[str] = N
 
         await websocket.send_text("✅ Script synthesis complete!")
         await asyncio.sleep(0.05)
-        
+
         # Send the final JSON payload with completed script and token usage cost statistics
         await websocket.send_json({
             "status": "success",
@@ -754,13 +755,13 @@ def chat_with_assistant(
     # NOTE: do NOT add len(user_q) < 8 here — short replies like "yes", "why?", "ok" are valid
     # follow-up messages that need the LLM to answer in context of conversation history.
     is_simple_query = user_q in greetings
-    
+
     has_fallback_match = False
     if is_simple_query:
         has_fallback_match = True
     elif any(k in user_q for k in ["what is etl", "explain etl", "what is a pipeline", "explain pipeline", "what does etl", "etl stand"]):
         has_fallback_match = True
-        
+
     if has_fallback_match:
         response_text = get_fallback_chat_response(req.query, req.context)
         usage = {
@@ -860,7 +861,7 @@ def chat_with_assistant(
             # Tell the client the selected provider could NOT be used so the
             # user knows this answer came from the offline fallback assistant.
             "provider_fallback": True,
-            "provider_error": redact_sensitive_text(str(e))[:250],
+            "provider_error": public_error_detail(e, message="LLM provider call failed", log_message="Live LLM call failed"),
         }
 
 
@@ -1029,7 +1030,8 @@ async def websocket_chat(websocket: WebSocket, token: Optional[str] = None):
         try:
             await websocket.send_json({
                 "type": "done", "text": text, "token_usage": usage,
-                "provider_fallback": True, "provider_error": redact_sensitive_text(str(e))[:250],
+                "provider_fallback": True,
+                "provider_error": public_error_detail(e, message="LLM provider call failed", log_message="LLM provider fallback failed"),
             })
         except Exception as exc:
             logger.debug("AI fallback completion send failed: %s", exc)
@@ -1120,32 +1122,32 @@ def get_fallback_validation_report(source_sample: list, target_sample: list, key
         "### Sample Data Reconciliation Table",
         ""
     ]
-    
+
     lines.append("| Match Key | Attribute | Source Value | Target Value | Validation Status |")
     lines.append("|---|---|---|---|---|")
-    
+
     pk = key_cols[0] if key_cols else "id"
-    
+
     target_map = {}
     for r in target_sample:
         key_val = str(r.get(pk))
         if key_val:
             target_map[key_val] = r
-            
+
     mismatches = 0
     orphans_src = 0
     orphans_tgt = 0
-    
+
     src_keys_seen = set()
     for r in source_sample:
         key_val = str(r.get(pk))
         src_keys_seen.add(key_val)
-        
+
         if key_val not in target_map:
             lines.append(f"| `{key_val}` | Row Existence | Present | (Missing) | ❌ Orphan in Source |")
             orphans_src += 1
             continue
-            
+
         tgt_r = target_map[key_val]
         for col in compare_cols:
             sc = col if isinstance(col, str) else col.get("source")
@@ -1157,12 +1159,12 @@ def get_fallback_validation_report(source_sample: list, target_sample: list, key
                 mismatches += 1
             else:
                 lines.append(f"| `{key_val}` | `{sc}` | `{sv}` | `{tv}` | ✅ Match |")
-                
+
     for key_val, r in target_map.items():
         if key_val not in src_keys_seen:
             lines.append(f"| `{key_val}` | Row Existence | (Missing) | Present | ❌ Orphan in Target |")
             orphans_tgt += 1
-            
+
     lines.append("")
     lines.append("#### Findings & Recommendations")
     if mismatches == 0 and orphans_src == 0 and orphans_tgt == 0:
@@ -1174,7 +1176,7 @@ def get_fallback_validation_report(source_sample: list, target_sample: list, key
             lines.append(f"- ⚠️ Found **{orphans_tgt}** orphan target records with no matching source. Check for duplicate insert loops.")
         if mismatches > 0:
             lines.append(f"- ⚠️ Found **{mismatches}** column value mismatches. Review ETL data transformation formulas.")
-            
+
     return "\n".join(lines)
 
 
@@ -1206,7 +1208,7 @@ def validate_data_samples_endpoint(
         c if isinstance(c, str) else c.get("source" if "source" in (c or {}) else "target", "")
         for c in req.compare_columns
     ]))
-    
+
     target_compare_cols = [
         c if isinstance(c, str) else c.get("target", "")
         for c in req.compare_columns
@@ -1298,12 +1300,12 @@ def generate_auto_documentation(
 
     tenant_id = connection.tenant_id
     results = []
-    
+
     # We simulate a batch request to our AI Provider for documentation
     # In full production, crew_engine.generate_data_dictionary() would be called.
     for col in req.columns:
         ai_description = f"AI Generated: This column '{col}' represents the {col.replace('_', ' ')} entity within the '{req.table_name}' table, typically used for tracking and reconciliation."
-        
+
         existing = db.query(models.DataDictionary).filter(
             models.DataDictionary.connection_id == req.connection_id,
             models.DataDictionary.table_name == req.table_name,
@@ -1365,7 +1367,8 @@ def _exec_rows(conn_model, sql: str):
 def _quoters(conn_model):
     db_type = conn_model.db_type.lower()
     if db_type == "file":
-        return (lambda c: f'"{c}"'), (lambda t: f'"{t}"')
+        from app.services.validation_engine import _q, _qt
+        return (lambda c: _q(c, db_type)), (lambda t: _qt(t, db_type))
     from app.services.validation_engine import _q, _qt
     return (lambda c: _q(c, db_type)), (lambda t: _qt(t, db_type))
 
@@ -1523,7 +1526,7 @@ def run_live_check(
             try:
                 entry["row_count"] = _table_row_count(conn_model, table)
             except Exception as e:
-                entry["error"] = redact_sensitive_text(str(e))[:300]
+                entry["error"] = public_error_detail(e, message="Row comparison failed", log_message="Row comparison failed")
             result[side] = entry
         try:
             result["comparison"] = {"key_columns": keys, **_missing_rows_stats(src_conn, req.source_table, tgt_conn, req.target_table, keys)}
@@ -1555,7 +1558,7 @@ def run_live_check(
         except HTTPException:
             raise
         except Exception as e:
-            entry["error"] = redact_sensitive_text(str(e))[:300]
+            entry["error"] = public_error_detail(e, message="Row count comparison failed", log_message="Row count comparison failed")
         result[side] = entry
 
     # Cross-side comparison
@@ -1600,13 +1603,13 @@ def trigger_ai_diagnosis(
     if not job:
         raise HTTPException(status_code=404, detail="Validation Job not found")
     deps.require_resource_tenant(job.tenant_id, current_user)
-        
+
     try:
         analysis = diagnose_root_cause(db, req.job_id, req.provider)
         job.ai_root_cause_analysis = analysis
         db.add(job)
         db.commit()
-        
+
         prompt_full = f"Diagnose job {req.job_id} with anomalies."
         usage = calculate_token_usage(prompt_full, analysis, req.provider)
         _log_ai_usage(db, current_user.tenant_id, usage, "diagnose", job_id=req.job_id)
@@ -1617,7 +1620,10 @@ def trigger_ai_diagnosis(
             "token_usage": usage
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=redact_sensitive_text(str(e)))
+        raise HTTPException(
+            status_code=500,
+            detail=public_error_detail(e, log_message="AI root cause diagnosis failed"),
+        )
 
 
 @router.get("/context")
@@ -1795,10 +1801,10 @@ def get_llm_providers(
     configs = db.query(models.LLMProviderConfig).filter(
         models.LLMProviderConfig.tenant_id == tenant_id
     ).all()
-    
+
     config_map = {c.provider_key: c for c in configs}
     response_list = []
-    
+
     supported = ["ollama", "gemini", "openai", "anthropic", "groq", "mistral", "deepseek", "xai", "custom"]
     for pk in supported:
         if pk in config_map:
@@ -1820,7 +1826,7 @@ def get_llm_providers(
                 is_default=(pk == "ollama"),
                 has_api_key=False
             ))
-            
+
     return response_list
 
 
@@ -1843,13 +1849,16 @@ def update_llm_provider(
         try:
             payload.custom_url = validate_custom_url(payload.custom_url)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=400,
+                detail=public_error_detail(exc, message="Invalid AI request", log_message="AI request validation failed"),
+            ) from exc
 
     config = db.query(models.LLMProviderConfig).filter(
         models.LLMProviderConfig.tenant_id == tenant_id,
         models.LLMProviderConfig.provider_key == provider_key
     ).first()
-    
+
     if not config:
         config = models.LLMProviderConfig(
             tenant_id=tenant_id,
@@ -1858,7 +1867,7 @@ def update_llm_provider(
             is_default=False
         )
         db.add(config)
-        
+
     if payload.enabled is not None:
         config.enabled = payload.enabled
     if payload.model is not None:
@@ -1872,7 +1881,7 @@ def update_llm_provider(
             config.api_key = None
         else:
             config.api_key = payload.api_key
-            
+
     if payload.is_default is not None:
         config.is_default = payload.is_default
         if config.is_default:
@@ -1880,10 +1889,10 @@ def update_llm_provider(
                 models.LLMProviderConfig.tenant_id == tenant_id,
                 models.LLMProviderConfig.provider_key != provider_key
             ).update({"is_default": False})
-            
+
     db.commit()
     db.refresh(config)
-    
+
     return schemas.LLMProviderConfigResponse(
         provider_key=config.provider_key,
         enabled=config.enabled,
@@ -1902,12 +1911,12 @@ def set_default_llm_provider(
 ):
     tenant_id = current_user.tenant_id
     provider_key = provider_key.lower().strip()
-    
+
     config = db.query(models.LLMProviderConfig).filter(
         models.LLMProviderConfig.tenant_id == tenant_id,
         models.LLMProviderConfig.provider_key == provider_key
     ).first()
-    
+
     if not config:
         config = models.LLMProviderConfig(
             tenant_id=tenant_id,
@@ -1919,12 +1928,12 @@ def set_default_llm_provider(
     else:
         config.is_default = True
         config.enabled = True
-        
+
     db.query(models.LLMProviderConfig).filter(
         models.LLMProviderConfig.tenant_id == tenant_id,
         models.LLMProviderConfig.provider_key != provider_key
     ).update({"is_default": False})
-    
+
     db.commit()
     return {"status": "success", "default_provider": provider_key}
 
@@ -1971,7 +1980,10 @@ def test_llm_provider(
         try:
             custom_url = validate_custom_url(custom_url)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=400,
+                detail=public_error_detail(exc, message="Invalid AI request", log_message="AI request validation failed"),
+            ) from exc
 
     success, message = test_provider_connection(
         provider_key=provider_key,
@@ -1981,7 +1993,10 @@ def test_llm_provider(
     )
 
     if not success:
-        raise HTTPException(status_code=400, detail=message)
+        raise HTTPException(
+            status_code=400,
+            detail=public_error_detail(log_message="AI provider connection test failed"),
+        )
 
     return {
         "status": "success",
@@ -2096,12 +2111,12 @@ def run_script_dry_run(
     current_user: models.User = Depends(deps.get_current_active_user)
 ):
     import ast
-    
+
     logs = [
         "⚡ Initializing Python compiler worker for script dry-run...",
         "⚙️ Parsing PySpark validation script code..."
     ]
-    
+
     # 1. Syntax Check
     try:
         parsed_ast = ast.parse(req.pyspark_code)
@@ -2114,8 +2129,9 @@ def run_script_dry_run(
         ])
         return {"status": "failed", "logs": logs, "error": f"SyntaxError: {e.msg} at line {e.lineno}"}
     except Exception as e:
-        logs.append(f"❌ Script Compilation Failed: Unexpected parsing error: {str(e)}")
-        return {"status": "failed", "logs": logs, "error": str(e)}
+        detail = public_error_detail(e, message="Unexpected script parsing error", log_message="Script compilation failed")
+        logs.append(f"❌ Script Compilation Failed: {detail}")
+        return {"status": "failed", "logs": logs, "error": detail}
 
     # 2. Basic Security Sandbox Sanity Check
     banned_modules = {"os", "sys", "subprocess", "socket", "shutil", "urllib", "requests", "ctypes"}
@@ -2135,7 +2151,7 @@ def run_script_dry_run(
                 return {"status": "failed", "logs": logs, "error": f"Banned built-in call '{node.func.id}()'"}
 
     logs.append("🛡️ Sandbox Security Screening: PASSED (No illegal imports or built-in calls).")
-    
+
     # 3. Connection Introspection and Count Simulation
     def _get_table_stats(conn_id: int, table_name: str):
         conn = db.query(models.DataConnection).filter(
@@ -2145,7 +2161,7 @@ def run_script_dry_run(
         if not conn:
             return None, 0, []
         deps.require_resource_tenant(conn.tenant_id, current_user)
-        
+
         row_count = 0
         columns = []
         try:
@@ -2161,19 +2177,19 @@ def run_script_dry_run(
         src_name, src_rows, src_cols = _get_table_stats(req.source_connection_id, req.source_table)
         logs.append(f"🔌 Connected to source: '{src_name}' (registered table: '{req.source_table}')")
         logs.append(f"📊 Source statistics: row_count={src_rows}, columns={src_cols[:8]}")
-        
+
         tgt_name, tgt_rows, tgt_cols = None, 0, []
         if req.target_connection_id and req.target_table:
             tgt_name, tgt_rows, tgt_cols = _get_table_stats(req.target_connection_id, req.target_table)
             logs.append(f"🔌 Connected to target: '{tgt_name}' (registered table: '{req.target_table}')")
             logs.append(f"📊 Target statistics: row_count={tgt_rows}, columns={tgt_cols[:8]}")
-            
+
         logs.extend([
             "🧪 Simulating PySpark schema validation execution...",
             "INFO:__main__:Initializing SparkSession (AppName: Aegis_DryRun_Validation)",
             f"INFO:__main__:Reading JDBC Source Table '{req.source_table}'",
         ])
-        
+
         if req.target_table:
             logs.append(f"INFO:__main__:Reading JDBC Target Table '{req.target_table}'")
             logs.append("INFO:__main__:Performing full outer join on key columns...")
@@ -2182,10 +2198,11 @@ def run_script_dry_run(
                 logs.append(f"WARNING:__main__:Validation detected row mismatch: Source ({src_rows}) vs Target ({tgt_rows}) differs by {mismatch_count} rows.")
             else:
                 logs.append("INFO:__main__:Schema check & row count match validation: SUCCESS.")
-        
+
         logs.append("✅ Dry run evaluation finished. Script is ready to deploy as a validation pipeline.")
         return {"status": "success", "logs": logs}
     except Exception as e:
-        logs.append(f"❌ Connection testing failed: {str(e)}")
-        return {"status": "failed", "logs": logs, "error": str(e)}
+        detail = public_error_detail(e, message="Connection testing failed", log_message="Connection testing failed")
+        logs.append(f"❌ {detail}")
+        return {"status": "failed", "logs": logs, "error": detail}
 

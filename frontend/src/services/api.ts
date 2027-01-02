@@ -1,15 +1,24 @@
 export const apiOrigin = (
-  import.meta.env.VITE_API_URL || 
-  (['5173', '5174'].includes(window.location.port) 
-    ? 'http://localhost:3000' 
+  import.meta.env.VITE_API_URL ||
+  (['5173', '5174'].includes(window.location.port)
+    ? 'http://localhost:3000'
     : `${window.location.protocol}//${window.location.host}`)
 ) as string;
 const _apiOrigin = apiOrigin;
 const BASE_API_URL = `${_apiOrigin}/api/v1`;
 const BASE_WS_URL = `${_apiOrigin.replace(/^http/, 'ws')}/api/v1`;
+let sessionToken = '';
+
+function setSessionToken(token: string) {
+  sessionToken = token;
+}
+
+function clearSessionToken() {
+  sessionToken = '';
+}
 
 function getAuthHeaders(headers: Record<string, string> = {}) {
-  const token = localStorage.getItem("dequa_token");
+  const token = sessionToken;
   const authHeaders: Record<string, string> = { ...headers };
   if (token) {
     authHeaders["Authorization"] = `Bearer ${token}`;
@@ -23,7 +32,7 @@ function getAuthHeaders(headers: Record<string, string> = {}) {
 
 function handleAuthError(res: Response) {
   if (res.status === 401) {
-    localStorage.removeItem("dequa_token");
+    clearSessionToken();
     localStorage.removeItem("dequa_user");
     window.dispatchEvent(new CustomEvent("dequa:auth-expired"));
   }
@@ -226,7 +235,9 @@ export interface ModelEvalSummaryResponse {
 export const apiService = {
   isSimulatedMode: () => false,
   apiVersion: () => 2 as const,
-  getToken: () => localStorage.getItem("dequa_token") || "",
+  getToken: () => sessionToken,
+  setToken: (token: string) => setSessionToken(token),
+  clearToken: () => clearSessionToken(),
   getAuthHeaders: (headers?: Record<string, string>) => getAuthHeaders(headers),
 
   get: async (path: string) => {
@@ -325,7 +336,7 @@ export const apiService = {
     }
     try { return await res.json(); } catch { return { status: 'success' }; }
   },
-  
+
   initialize: async () => {},
   // --- Authentication ---
   login: async (email: string, password: string, rememberMe = false) => {
@@ -350,7 +361,7 @@ export const apiService = {
       return { ...data, user: null };
     }
 
-    localStorage.setItem("dequa_token", data.access_token);
+    setSessionToken(data.access_token);
     const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
     if (profileRes.ok) {
       const userProfile = await profileRes.json();
@@ -401,7 +412,7 @@ export const apiService = {
       throw new Error(err.detail || "Invalid 2FA code");
     }
     const data = await res.json();
-    localStorage.setItem("dequa_token", data.access_token);
+    setSessionToken(data.access_token);
     const profileRes = await fetch(`${BASE_API_URL}/users/me`, { headers: getAuthHeaders() });
     if (profileRes.ok) {
       const userProfile = await profileRes.json();
@@ -506,13 +517,13 @@ export const apiService = {
   },
 
   logout: async () => {
-    localStorage.removeItem("dequa_token");
+    clearSessionToken();
     localStorage.removeItem("dequa_user");
   },
 
   // --- Users Management ---
   getUsers: async () => {
-    
+
     const res = await fetch(`${BASE_API_URL}/users/`, {
       headers: getAuthHeaders()
     });
@@ -726,19 +737,19 @@ export const apiService = {
   },
 
   runConnectionQuery: async (connectionId: number, query: string, signal?: AbortSignal) => {
-    
+
     const res = await fetch(`${BASE_API_URL}/connections/test/${connectionId}/query`, {
       method: "POST",
       headers: getAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ query }),
       signal
     });
-    
+
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || "Query execution failed.");
     }
-    
+
     return res.json();
   },
 
@@ -754,10 +765,10 @@ export const apiService = {
   },
 
   getConnectionTables: async (connectionId: number, schema?: string) => {
-    const url = schema 
+    const url = schema
       ? `${BASE_API_URL}/connections/${connectionId}/tables?schema=${encodeURIComponent(schema)}`
       : `${BASE_API_URL}/connections/${connectionId}/tables`;
-      
+
     const res = await fetch(url, {
       headers: getAuthHeaders()
     });
@@ -790,7 +801,7 @@ export const apiService = {
     }
     return res.json();
   },
- 
+
   getTableColumns: async (connectionId: number, tableName: string) => {
     const res = await fetch(`${BASE_API_URL}/connections/${connectionId}/tables/${encodeURIComponent(tableName)}/columns`, {
       headers: getAuthHeaders()
@@ -1046,7 +1057,7 @@ export const apiService = {
   },
 
   nlpSuggestPipeline: async (prompt: string, tenantId: number = 1, provider?: string) => {
-    
+
     const res = await fetch(`${BASE_API_URL}/pipelines/nlp-suggest`, {
       method: "POST",
       headers: getAuthHeaders({ "Content-Type": "application/json" }),
@@ -1056,7 +1067,7 @@ export const apiService = {
         provider: provider
       })
     });
-    
+
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.detail || `Failed to parse prompt with AI: ${res.status}`);

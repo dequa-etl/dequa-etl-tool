@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.database.session import get_db
 from app.database import models
 from app.api import deps
+from app.core.error_handling import public_error_detail
 from app.services.cdc_service import get_cdc_manager, CdcConnectorStatus, CdcConnectorType
 
 router = APIRouter()
@@ -92,7 +93,7 @@ def create_cdc_connector(
 ):
     """Create a new CDC connector configuration."""
     cdc_manager = get_cdc_manager()
-    
+
     connector = cdc_manager.create_cdc_connector(
         db=db,
         tenant_id=current_user.tenant_id,
@@ -102,7 +103,7 @@ def create_cdc_connector(
         connector_type=connector_data.connector_type,
         config_overrides=connector_data.model_dump(exclude={"name", "source_connection_id", "target_connection_id", "connector_type"}),
     )
-    
+
     return connector
 
 
@@ -117,13 +118,13 @@ def list_cdc_connectors(
 ):
     """List all CDC connectors for a tenant."""
     deps.require_tenant_access(tenant_id, current_user)
-    
+
     cdc_manager = get_cdc_manager()
     connectors = cdc_manager.list_tenant_connectors(db, tenant_id)
-    
+
     if status:
         connectors = [c for c in connectors if c.status == status]
-    
+
     return connectors
 
 
@@ -137,7 +138,7 @@ def get_cdc_connector(
     connector = db.query(models.CdcConnector).filter(models.CdcConnector.id == connector_id).first()
     if not connector:
         raise HTTPException(status_code=404, detail="Connector not found")
-    
+
     deps.require_resource_tenant(connector.tenant_id, current_user)
     return connector
 
@@ -153,13 +154,13 @@ def update_cdc_connector(
     connector = db.query(models.CdcConnector).filter(models.CdcConnector.id == connector_id).first()
     if not connector:
         raise HTTPException(status_code=404, detail="Connector not found")
-    
+
     deps.require_resource_tenant(connector.tenant_id, current_user)
-    
+
     update_data = connector_update.model_dump(exclude_unset=True)
     for key, value in update_data.items():
         setattr(connector, key, value)
-    
+
     db.commit()
     db.refresh(connector)
     return connector
@@ -174,10 +175,13 @@ def delete_cdc_connector(
     """Delete (stop and remove) a CDC connector."""
     cdc_manager = get_cdc_manager()
     result = cdc_manager.stop_connector(db, connector_id)
-    
+
     if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result["message"])
-    
+        raise HTTPException(
+            status_code=400,
+            detail=public_error_detail(log_message="CDC connector deletion failed"),
+        )
+
     return {"detail": "Connector deleted successfully"}
 
 
@@ -190,10 +194,10 @@ def deploy_cdc_connector(
     """Deploy a CDC connector to Kafka Connect."""
     cdc_manager = get_cdc_manager()
     result = cdc_manager.deploy_connector(db, connector_id)
-    
+
     if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result["message"])
-    
+        raise HTTPException(status_code=400, detail=public_error_detail(log_message="CDC connector deployment failed"))
+
     return result
 
 
@@ -206,10 +210,10 @@ def pause_cdc_connector(
     """Pause a running CDC connector."""
     cdc_manager = get_cdc_manager()
     result = cdc_manager.pause_connector(db, connector_id)
-    
+
     if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result["message"])
-    
+        raise HTTPException(status_code=400, detail=public_error_detail(log_message="CDC connector pause failed"))
+
     return result
 
 
@@ -222,10 +226,10 @@ def resume_cdc_connector(
     """Resume a paused CDC connector."""
     cdc_manager = get_cdc_manager()
     result = cdc_manager.resume_connector(db, connector_id)
-    
+
     if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result["message"])
-    
+        raise HTTPException(status_code=400, detail=public_error_detail(log_message="CDC connector resume failed"))
+
     return result
 
 
@@ -238,10 +242,10 @@ def get_cdc_connector_status(
     """Get CDC connector status from Kafka Connect."""
     cdc_manager = get_cdc_manager()
     result = cdc_manager.get_connector_status(db, connector_id)
-    
+
     if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result["message"])
-    
+        raise HTTPException(status_code=400, detail=public_error_detail(log_message="CDC connector status check failed"))
+
     return result
 
 
@@ -254,12 +258,12 @@ def get_cdc_connector_offsets(
     """Get current offsets for a CDC connector."""
     cdc_manager = get_cdc_manager()
     connector = db.query(models.CdcConnector).filter(models.CdcConnector.id == connector_id).first()
-    
+
     if not connector:
         raise HTTPException(status_code=404, detail="Connector not found")
-    
+
     deps.require_resource_tenant(connector.tenant_id, current_user)
-    
+
     result = cdc_manager.cdc_service.get_topic_offsets(connector.name)
     return result
 

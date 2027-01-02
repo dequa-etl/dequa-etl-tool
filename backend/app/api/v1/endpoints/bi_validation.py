@@ -294,6 +294,8 @@ def compare_live(
                     if not query_str.lower().startswith("select"):
                         query_str = f"SELECT * FROM {query_str} LIMIT 1000"
 
+                    from app.services.db_helper import assert_read_only_sql
+                    assert_read_only_sql(query_str)
                     with engine.connect() as conn:
                         res = conn.execute(text(query_str))
                         cols = list(res.keys())
@@ -368,7 +370,7 @@ def auto_generate_query(
     """
     bi_data = []
     detected_fields = []
-    
+
     # 1. Fetch sample from BI Endpoint URL if provided
     if req.bi_endpoint_url:
         try:
@@ -379,7 +381,7 @@ def auto_generate_query(
                 bi_data = (raw.get("data") or raw.get("value") or raw.get("rows") or [raw])[:5]
         except Exception as err:
             logger.warning(f"Auto-generate query: BI endpoint fetch failed: {err}")
-    
+
     if bi_data and isinstance(bi_data[0], dict):
         detected_fields = list(bi_data[0].keys())
 

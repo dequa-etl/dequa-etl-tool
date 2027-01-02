@@ -4,7 +4,7 @@ import {
   Terminal, Shield, Database, BookOpen, Cpu, Server, ShieldCheck, Activity
 } from 'lucide-react';
 import { toast } from '../utils/toast';
-import { apiOrigin } from '../services/api';
+import { apiOrigin, apiService } from '../services/api';
 import { StandardPageHeader } from './ui/StandardPageHeader';
 import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
@@ -19,7 +19,7 @@ export const DeveloperPortal: React.FC<DeveloperPortalProps> = () => {
   const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
-    const activeToken = localStorage.getItem('dequa_token') || '';
+    const activeToken = apiService.getToken();
     setToken(activeToken);
   }, []);
 

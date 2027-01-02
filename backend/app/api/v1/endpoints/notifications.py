@@ -10,6 +10,7 @@ from app.database.session import get_db
 from app.database import models
 from app.schemas import core as schemas
 from app.core.config import settings
+from app.core.error_handling import public_error_detail
 from app.api import deps
 
 router = APIRouter()
@@ -149,7 +150,10 @@ def test_channel(
     db.refresh(db_channel)
 
     if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result["message"])
+        raise HTTPException(
+            status_code=400,
+            detail=public_error_detail(log_message="Test alert failed"),
+        )
     return result
 
 

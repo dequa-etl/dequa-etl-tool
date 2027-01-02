@@ -122,7 +122,7 @@ export const LakehouseInspector: React.FC = () => {
         setDiffResult(data);
         toast.success('Time-travel reconciliation completed');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to compute time-travel diff');
     } finally {
       setDiffLoading(false);

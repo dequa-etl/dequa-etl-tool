@@ -3,7 +3,7 @@ import {
   X, Send, Bot, Sparkles, Copy, Check,
   ExternalLink, RefreshCw
 } from 'lucide-react';
-import { apiOrigin } from '../services/api';
+import { apiOrigin, apiService } from '../services/api';
 
 interface Message {
   id: string;
@@ -164,11 +164,11 @@ export const OmniPresentAIDrawer: React.FC<OmniPresentAIDrawerProps> = ({
       const contextPrefix = includeContext
         ? `[Context: Active Workspace="${activeTab}", Environment="${environment}", Tenant=${currentUser?.tenant_id || 1}]\n`
         : '';
-      
+
       const fullSystemPrompt = `${activePersonaCfg.promptPrefix}\n${contextPrefix}`;
 
       // Call backend AI endpoint
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const res = await fetch(`${apiOrigin}/api/v1/ai/chat`, {
         method: 'POST',
         headers: {
@@ -243,7 +243,7 @@ export const OmniPresentAIDrawer: React.FC<OmniPresentAIDrawerProps> = ({
         data-testid="ai-copilot-drawer"
         className="relative w-full sm:w-[480px] md:w-[520px] bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col z-10 overflow-hidden font-sans"
       >
-        
+
         {/* Drawer Header */}
         <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">

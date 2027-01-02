@@ -147,7 +147,7 @@ function parseTimingToCron(text: string): { cron: string; label: string; error?:
   if (!t) {
     return { cron: '', label: '', error: 'Please specify a timing (e.g. "/schedule hourly", "/schedule daily at 14:30", "/schedule 0 * * * *")' };
   }
-  
+
   // Direct shortcuts
   if (t === 'hourly' || t === 'every hour') {
     return { cron: '@hourly', label: 'hourly' };
@@ -164,7 +164,7 @@ function parseTimingToCron(text: string): { cron: string; label: string; error?:
   if (t === 'yearly' || t === 'every year') {
     return { cron: '@yearly', label: 'yearly' };
   }
-  
+
   // every N minutes
   const everyMinMatch = t.match(/every\s+(\d+)\s+min(ute)?s?/);
   if (everyMinMatch) {
@@ -173,7 +173,7 @@ function parseTimingToCron(text: string): { cron: string; label: string; error?:
       return { cron: `*/${mins} * * * *`, label: `every ${mins} minutes` };
     }
   }
-  
+
   // every N hours
   const everyHourMatch = t.match(/every\s+(\d+)\s+hour?s?/);
   if (everyHourMatch) {
@@ -197,7 +197,7 @@ function parseTimingToCron(text: string): { cron: string; label: string; error?:
       return { cron: `${minute} ${hour} * * *`, label: `daily at ${atTimeMatch[1]}:${atTimeMatch[2]}${ampm ? ' ' + ampm.toUpperCase() : ''}` };
     }
   }
-  
+
   // Check if it's already a 5-part cron
   const parts = t.split(/\s+/);
   if (parts.length === 5) {
@@ -206,7 +206,7 @@ function parseTimingToCron(text: string): { cron: string; label: string; error?:
       return { cron: text.trim(), label: `cron expression (${text.trim()})` };
     }
   }
-  
+
   return { cron: '', label: '', error: 'Could not parse timing. Use cron format (e.g. "0 0 * * *") or simple text (e.g. "hourly", "every 6 hours", "at 14:30")' };
 }
 
@@ -603,13 +603,13 @@ interface MetricChartProps {
 
 const MetricChart: React.FC<MetricChartProps> = ({ data, type }) => {
   if (!data) return null;
-  
+
   if (type === 'row_count' || type === 'missing_rows') {
     const srcName = data.source?.connection || 'Source';
     const srcCount = data.source?.row_count ?? 0;
     const tgtName = data.target?.connection || 'Target';
     const tgtCount = data.target?.row_count ?? 0;
-    
+
     const maxVal = Math.max(srcCount, tgtCount, 1);
     const srcPct = (srcCount / maxVal) * 100;
     const tgtPct = (tgtCount / maxVal) * 100;
@@ -690,7 +690,7 @@ const MetricChart: React.FC<MetricChartProps> = ({ data, type }) => {
     const totalRows = data.source?.row_count || 1000;
     const dupCount = dupStats.duplicate_rows ?? 0;
     const uniqueCount = Math.max(0, totalRows - dupCount);
-    
+
     const uniquePct = (uniqueCount / totalRows) * 100;
     const dupPct = (dupCount / totalRows) * 100;
 
@@ -707,7 +707,7 @@ const MetricChart: React.FC<MetricChartProps> = ({ data, type }) => {
             </svg>
             <div className="absolute text-[10px] font-mono font-bold text-slate-800 dark:text-slate-100">{uniquePct.toFixed(0)}%</div>
           </div>
-          
+
           <div className="flex-1 space-y-1.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0" />
@@ -1727,14 +1727,14 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     const lastAtIdx = textBeforeCursor.lastIndexOf('@');
 
     // Slash commands priority (must be at the start of a word)
-    const isSlashActive = lastSlashIdx !== -1 && 
-      (lastSlashIdx === 0 || /\s/.test(textBeforeCursor[lastSlashIdx - 1])) && 
+    const isSlashActive = lastSlashIdx !== -1 &&
+      (lastSlashIdx === 0 || /\s/.test(textBeforeCursor[lastSlashIdx - 1])) &&
       (lastAtIdx === -1 || lastSlashIdx > lastAtIdx);
 
     if (isSlashActive) {
       const commandQuery = textBeforeCursor.slice(lastSlashIdx).trim(); // e.g. "/sch"
       const matchedCmds = COMMANDS.filter(cmd => cmd.value.toLowerCase().startsWith(commandQuery.toLowerCase()));
-      
+
       setAcQuery(commandQuery);
       setAcCustomSuggestions(matchedCmds);
       setAcVisible(true);
@@ -1751,7 +1751,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
         // We have a dot: `@ConnectionName.TableFilter`
         const connName = mentionSegment.slice(1, dotIdx).trim();
         const tableFilter = mentionSegment.slice(dotIdx + 1).toLowerCase();
-        
+
         // Find connection matching connName
         const conn = connections.find(c => c.name.toLowerCase() === connName.toLowerCase());
         if (conn) {
@@ -1762,7 +1762,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
           } else if (selectedTargetId === conn.id.toString()) {
             tables = targetTables;
           }
-          
+
           // If no tables loaded yet, fetch them inline
           if (tables.length === 0) {
             apiService.getConnectionTables(conn.id).then(fetched => {
@@ -1871,17 +1871,17 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
 
     const before = activeText.slice(0, start);
     const after = activeText.slice(end);
-    
+
     let newInput = "";
     const isConn = suggestion.kind === 'connection';
     const isCmd = suggestion.kind === 'command';
-    
+
     if (isCmd) {
       newInput = before + suggestion.value + ' ' + after;
       activeSetter(newInput);
       setAcCustomSuggestions([]);
       setAcVisible(false);
-      
+
       setTimeout(() => {
         if (activeRef.current) {
           activeRef.current.focus();
@@ -1891,13 +1891,13 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
       }, 0);
       return;
     }
-    
+
     if (before.endsWith('.')) {
       newInput = before + suggestion.value + ' ' + after;
     } else {
       newInput = before + '@' + suggestion.value + (isConn ? '.' : ' ') + after;
     }
-    
+
     activeSetter(newInput);
 
     if (isConn) {
@@ -2492,7 +2492,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
         validTgtCols = Array.isArray(tgtCols) ? tgtCols : [];
         if (validTgtCols.length > 0) scSet(tgtColCacheKey, validTgtCols);
       }
-      
+
       setSourceColumns(validSrcCols);
       setTargetColumns(validTgtCols);
 
@@ -3341,7 +3341,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
       setLoadingElapsed(0);
     };
 
-    const wsToken = localStorage.getItem('dequa_token') || '';
+    const wsToken = apiService.getToken();
     // Robustly handle http/https → ws/wss without double-replacing
     const wsBase = apiOrigin.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
     const wsUrl = `${wsBase}/api/v1/ai/ws/generate-pyspark-test?token=${encodeURIComponent(wsToken)}`;
@@ -3383,7 +3383,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
                 socket.close();
               });
             }
-          } catch (e) {
+          } catch {
             setStreamingLogs((prev) => [...prev, event.data]);
           }
         };
@@ -3509,7 +3509,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
       }
     };
 
-    const wsToken = localStorage.getItem('dequa_token') || '';
+    const wsToken = apiService.getToken();
     const wsBase = apiOrigin.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
     const wsUrl = `${wsBase}/api/v1/ai/ws/chat?token=${encodeURIComponent(wsToken)}`;
 
@@ -3581,21 +3581,21 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     if (trimmedInput.startsWith('/')) {
       setInput('');
       setAcVisible(false);
-      
+
       const firstSpaceIdx = trimmedInput.indexOf(' ');
       const commandName = firstSpaceIdx === -1 ? trimmedInput : trimmedInput.slice(0, firstSpaceIdx);
       const commandArgs = firstSpaceIdx === -1 ? '' : trimmedInput.slice(firstSpaceIdx + 1).trim();
-      
+
       setMessages(prev => [...prev, { sender: 'user', text: trimmedInput, timestamp: Date.now() }]);
-      
+
       if (commandName === '/clear') {
         handleStartNewSession();
         return;
       }
-      
+
       if (commandName === '/help') {
         const helpText = `### ❓ Aegis Chat Slash Commands Help
-  
+
 Here is a list of all available commands you can run inside this chat window:
 
 | Command | Arguments | Description |
@@ -3616,7 +3616,7 @@ Here is a list of all available commands you can run inside this chat window:
         setMessages(prev => [...prev, { sender: 'agent', text: helpText, timestamp: Date.now() }]);
         return;
       }
-      
+
       if (commandName === '/suggest') {
         handleAutoMap();
         setTimeout(() => {
@@ -3627,7 +3627,7 @@ Here is a list of all available commands you can run inside this chat window:
         }, 100);
         return;
       }
-      
+
       if (commandName === '/dry-run') {
         let checkType: LiveCheckType = 'row_count';
         const subArg = commandArgs.toLowerCase().trim();
@@ -3635,11 +3635,11 @@ Here is a list of all available commands you can run inside this chat window:
         else if (subArg.includes('null')) checkType = 'null_check';
         else if (subArg.includes('dup')) checkType = 'duplicate_check';
         else if (subArg.includes('missing') || subArg.includes('orphan')) checkType = 'missing_rows';
-        
+
         runLiveCheck(checkType, trimmedInput, false);
         return;
       }
-      
+
       if (commandName === '/schema') {
         if (!selectedSourceId || !sourceTable) {
           setMessages(prev => [...prev, { sender: 'agent', text: '⚠️ **No source connection/table selected.** Please configure the source in the left panel.', timestamp: Date.now() }]);
@@ -3650,15 +3650,15 @@ Here is a list of all available commands you can run inside this chat window:
           const srcIsSqlite = isConnectionSqlite(selectedSourceId);
           const srcIsFile = isConnectionFile(selectedSourceId);
           const fullSrcTable = (manualTableInput || srcIsSqlite || srcIsFile) ? sourceTable : `${selectedSourceSchema}.${sourceTable}`;
-          
+
           const srcCols = await apiService.getTableColumnsWithTypes(parseInt(selectedSourceId), fullSrcTable);
-          
+
           let text = `### 📊 Schema: Source Table \`${sourceTable}\`\n\n`;
           text += `| Column | Data Type |\n|---|---|\n`;
           srcCols.forEach((c: any) => {
             text += `| \`${c.name}\` | \`${c.data_type}\` |\n`;
           });
-          
+
           if (selectedTargetId && targetTable) {
             const tgtIsSqlite = isConnectionSqlite(selectedTargetId);
             const tgtIsFile = isConnectionFile(selectedTargetId);
@@ -3678,18 +3678,18 @@ Here is a list of all available commands you can run inside this chat window:
         }
         return;
       }
-      
+
       if (commandName === '/schedule') {
         const parsed = parseTimingToCron(commandArgs);
         if (parsed.error) {
           setMessages(prev => [...prev, { sender: 'agent', text: `⚠️ **Invalid schedule argument**: ${parsed.error}`, timestamp: Date.now() }]);
           return;
         }
-        
+
         const { cron, label } = parsed;
         const deployedIds = Object.values(deployedPipelineIds);
         const lastPipelineId = deployedIds.length > 0 ? deployedIds[deployedIds.length - 1] : null;
-        
+
         if (lastPipelineId) {
           setLoading(true);
           try {
@@ -3710,7 +3710,7 @@ Here is a list of all available commands you can run inside this chat window:
           }
         } else {
           setPendingScheduleInterval(cron);
-          
+
           setMessages(prev => {
             return prev.map(m => {
               if (m.pipeline_preview) {
@@ -3726,7 +3726,7 @@ Here is a list of all available commands you can run inside this chat window:
               return m;
             });
           });
-          
+
           setMessages(prev => [...prev, {
             sender: 'agent',
             text: `📅 **Timing context set to: ${label}** (cron: \`${cron}\`)\n\nThe next pipeline you generate and deploy in this session will be scheduled automatically, and current preview card schedules have been updated.`,
@@ -3735,7 +3735,7 @@ Here is a list of all available commands you can run inside this chat window:
         }
         return;
       }
-      
+
       setMessages(prev => [...prev, { sender: 'agent', text: `⚠️ **Unknown command**: \`${commandName}\`. Type \`/help\` for a list of available commands.`, timestamp: Date.now() }]);
       return;
     }
@@ -3831,13 +3831,13 @@ Here is a list of all available commands you can run inside this chat window:
 
     // Check if the user query mentions specific table/connection names or if we should prompt
     const userMentions = uniqueMentionItems.filter(item => userText.toLowerCase().includes(item.name.toLowerCase()));
-    
+
     // Detect if this is a generic validation request
-    const isValidationRequest = PROMPT_TEMPLATES.some(t => 
-      userText.toLowerCase().includes(t.label.toLowerCase()) || 
+    const isValidationRequest = PROMPT_TEMPLATES.some(t =>
+      userText.toLowerCase().includes(t.label.toLowerCase()) ||
       userText.toLowerCase() === t.prompt.toLowerCase()
-    ) || 
-    userText.toLowerCase().includes('generate') || 
+    ) ||
+    userText.toLowerCase().includes('generate') ||
     userText.toLowerCase().includes('reconciliation') ||
     userText.toLowerCase().includes('reconcile') ||
     userText.toLowerCase().includes('detect') ||
@@ -3848,7 +3848,7 @@ Here is a list of all available commands you can run inside this chat window:
     userText.toLowerCase().includes('duplicate') ||
     userText.toLowerCase().includes('null');
 
-    const isEducational = 
+    const isEducational =
       userText.toLowerCase().includes('what is') ||
       userText.toLowerCase().includes('whats ') ||
       userText.toLowerCase().includes("what's ") ||
@@ -3861,7 +3861,7 @@ Here is a list of all available commands you can run inside this chat window:
       userText.toLowerCase().includes('documentation');
 
     const isGenericTemplate = isValidationRequest && !isEducational;
-    
+
     // If the query is a generic template/action and they haven't customized connections/tables in the sidebar yet,
     // prompt them directly in the chat to select them. "Specific" means either the message itself
     // names a table/connection (@ mention), or the user has actually touched the Pipeline Setup
@@ -4331,8 +4331,8 @@ Here is a list of all available commands you can run inside this chat window:
               <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">AI Studio Success</span>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{success}</p>
             </div>
-            <button 
-              onClick={() => setSuccess('')} 
+            <button
+              onClick={() => setSuccess('')}
               className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
               title="Dismiss"
             >
@@ -4385,7 +4385,7 @@ Here is a list of all available commands you can run inside this chat window:
                 <Sparkles size={28} className="text-white animate-pulse" />
               </div>
             </div>
-            
+
             <div className="space-y-2">
               <h1 className="text-2xl font-black tracking-tight bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 dark:from-blue-400 dark:to-indigo-400 bg-clip-text text-transparent uppercase">
                 Dequa AI Studio
@@ -4538,7 +4538,8 @@ Here is a list of all available commands you can run inside this chat window:
                     type="button"
                     onClick={() => setCollapsedMessages(prev => {
                       const next = new Set(prev);
-                      next.has(i) ? next.delete(i) : next.add(i);
+                      if (next.has(i)) next.delete(i)
+                      else next.add(i)
                       return next;
                     })}
                     className="flex items-center gap-1 mt-2 text-[11px] font-semibold text-indigo-500 hover:text-indigo-700 transition-colors"
@@ -5042,8 +5043,8 @@ Here is a list of all available commands you can run inside this chat window:
                 <span className="block font-bold text-slate-800 dark:text-slate-100 text-xs uppercase tracking-wider mb-1">Validation Error</span>
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-semibold">{validationError}</p>
               </div>
-              <button 
-                onClick={() => setValidationError(null)} 
+              <button
+                onClick={() => setValidationError(null)}
                 className="shrink-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-90"
                 title="Dismiss"
               >
