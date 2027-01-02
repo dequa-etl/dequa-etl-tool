@@ -127,14 +127,13 @@ def create_checkout_session(
     db.commit()
     db.refresh(tenant)
 
-    # Log subscription update activity
+    # Log subscription update activity (avoid logging request payload fields)
     import logging
     logger = logging.getLogger("fastapi")
     logger.info(
-        "[Billing] Tenant %s updated plan to %s (%s) by user_id=%s",
+        "[Billing] Tenant %s updated plan to %s by user_id=%s",
         tenant_id,
         tier,
-        payload.billing_cycle,
         current_user.id,
     )
 
