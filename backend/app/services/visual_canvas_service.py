@@ -4,6 +4,7 @@ Executes interactive DAGs against live PostgreSQL tables and connections.
 """
 
 from typing import Any, Dict, List, Optional
+import re
 import time
 from sqlalchemy import text
 from app.services.db_helper import get_db_session, execute_raw_sql, get_public_tables
@@ -14,6 +15,13 @@ class VisualCanvasService:
     Visual Drag-and-Drop Pipeline Canvas engine.
     Executes real database validations and row count verifications.
     """
+
+    _TABLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$")
+
+    def _is_safe_table_identifier(self, table_name: str) -> bool:
+        if not table_name:
+            return False
+        return bool(self._TABLE_IDENT_RE.fullmatch(table_name.strip()))
 
     def list_templates(self) -> List[Dict[str, Any]]:
         templates = [
@@ -85,6 +93,7 @@ class VisualCanvasService:
         execution_steps = []
 
         try:
+            allowed_tables = {str(t).strip() for t in (get_public_tables(db) or []) if str(t).strip()}
             for i, node in enumerate(nodes):
                 step_start = time.time()
                 ntype = node.get("type", "transform")
@@ -99,7 +108,10 @@ class VisualCanvasService:
                 if ntype == "source" and table_name:
                     try:
                         from app.services.validation_engine import _qt
-                        res = db.execute(text(f"SELECT COUNT(*) FROM {_qt(str(table_name), 'postgresql')}")).scalar()
+                        table_name_str = str(table_name).strip()
+                        if (not self._is_safe_table_identifier(table_name_str)) or (table_name_str not in allowed_tables):
+                            raise ValueError(f"Invalid or unauthorized table name: {table_name_str}")
+                        res = db.execute(text(f"SELECT COUNT(*) FROM {_qt(table_name_str, 'postgresql')}")).scalar()
                         rows_processed = int(res or 0)
                         log_msg = f"Extracted {rows_processed} live records from PostgreSQL table [{table_name}]."
                     except Exception as err:
@@ -126,7 +138,10 @@ class VisualCanvasService:
                 elif ntype == "target" and table_name:
                     try:
                         from app.services.validation_engine import _qt
-                        res = db.execute(text(f"SELECT COUNT(*) FROM {_qt(str(table_name), 'postgresql')}")).scalar()
+                        table_name_str = str(table_name).strip()
+                        if (not self._is_safe_table_identifier(table_name_str)) or (table_name_str not in allowed_tables):
+                            raise ValueError(f"Invalid or unauthorized table name: {table_name_str}")
+                        res = db.execute(text(f"SELECT COUNT(*) FROM {_qt(table_name_str, 'postgresql')}")).scalar()
                         rows_processed = int(res or 0)
                         log_msg = f"Verified target table [{table_name}] with {rows_processed} committed records."
                     except Exception:
