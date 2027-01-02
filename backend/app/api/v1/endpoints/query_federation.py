@@ -50,6 +50,10 @@ def execute_federated_query(
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
-            detail=public_error_detail(exc, message="Invalid federated query", log_message="Federated query validation failed"),
+            detail=public_error_detail(
+                exc,
+                message="Invalid federated query: only read-only SELECT, WITH, or EXPLAIN statements are allowed",
+                log_message="Federated query validation failed",
+            ),
         ) from exc
     return query_federation_service.execute_query(req.query_sql)

@@ -66,7 +66,7 @@ export const LakehouseInspector: React.FC = () => {
         const data = await res.json();
         setTables(data.tables || []);
       }
-    } catch (err) {
+    } catch {
       console.error('Error fetching lakehouse tables:', err);
     } finally {
       setLoading(false);
@@ -84,7 +84,7 @@ export const LakehouseInspector: React.FC = () => {
         const data = await res.json();
         setInspection(data);
       }
-    } catch (err) {
+    } catch {
       console.error('Error inspecting table:', err);
     } finally {
       setInspecting(false);
@@ -122,7 +122,7 @@ export const LakehouseInspector: React.FC = () => {
         setDiffResult(data);
         toast.success('Time-travel reconciliation completed');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to compute time-travel diff');
     } finally {
       setDiffLoading(false);

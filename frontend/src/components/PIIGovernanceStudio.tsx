@@ -63,7 +63,7 @@ export const PIIGovernanceStudio: React.FC = () => {
         const data = await res.json();
         setInventory(data);
       }
-    } catch (err) {
+    } catch {
       console.error('Error fetching PII inventory:', err);
     } finally {
       setLoading(false);
@@ -91,7 +91,7 @@ export const PIIGovernanceStudio: React.FC = () => {
         setMaskingActive(true);
         toast.success('Dynamic masking policies applied to sample');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to apply masking');
     }
   };
@@ -113,7 +113,7 @@ export const PIIGovernanceStudio: React.FC = () => {
         URL.revokeObjectURL(url);
         toast.success('Compliance Audit Package exported');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to export audit report');
     }
   };

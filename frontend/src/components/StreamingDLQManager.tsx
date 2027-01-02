@@ -53,7 +53,7 @@ export const StreamingDLQManager: React.FC = () => {
         const data = await dlqRes.json();
         setDlqMessages(data.messages || []);
       }
-    } catch (err) {
+    } catch {
       console.error('Error fetching streaming metrics:', err);
     } finally {
       setLoading(false);
@@ -80,7 +80,7 @@ export const StreamingDLQManager: React.FC = () => {
         toast.success(`Message ${messageId} replayed to source topic`);
         setDlqMessages(prev => prev.filter(m => m.id !== messageId));
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to replay message');
     } finally {
       setProcessingId(null);
@@ -103,7 +103,7 @@ export const StreamingDLQManager: React.FC = () => {
         toast.success(`Message ${messageId} purged from DLQ`);
         setDlqMessages(prev => prev.filter(m => m.id !== messageId));
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to purge message');
     } finally {
       setProcessingId(null);

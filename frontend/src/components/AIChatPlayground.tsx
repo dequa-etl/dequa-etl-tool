@@ -1229,7 +1229,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     if (saved) {
       try {
         return JSON.parse(saved);
-      } catch (e) {
+      } catch {
         console.error('Failed to parse saved chat messages: ', e);
       }
     }
@@ -2099,7 +2099,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     if (saved) {
       try {
         setSessions(JSON.parse(saved));
-      } catch (e) {
+      } catch {
         console.error('Failed to parse saved sessions: ', e);
       }
     }
@@ -3383,7 +3383,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
                 socket.close();
               });
             }
-          } catch (e) {
+          } catch {
             setStreamingLogs((prev) => [...prev, event.data]);
           }
         };
@@ -4538,7 +4538,8 @@ Here is a list of all available commands you can run inside this chat window:
                     type="button"
                     onClick={() => setCollapsedMessages(prev => {
                       const next = new Set(prev);
-                      next.has(i) ? next.delete(i) : next.add(i);
+                      if (next.has(i)) next.delete(i)
+                      else next.add(i)
                       return next;
                     })}
                     className="flex items-center gap-1 mt-2 text-[11px] font-semibold text-indigo-500 hover:text-indigo-700 transition-colors"

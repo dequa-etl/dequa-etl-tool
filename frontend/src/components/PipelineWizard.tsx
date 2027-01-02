@@ -1340,7 +1340,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       } else {
         setFormData(prev => ({ ...prev, source_table: '' }));
       }
-    } catch (e) {
+    } catch {
       console.error(e);
     } finally {
       setLoadingSchemas(false);
@@ -1362,7 +1362,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       } else {
         setFormData(prev => ({ ...prev, target_table: '' }));
       }
-    } catch (e) {
+    } catch {
       console.error(e);
     } finally {
       setLoadingSchemas(false);
@@ -2742,7 +2742,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
         closeNode();
         loadData();
       }
-    } catch (e) {
+    } catch {
       setError(`Failed to save pipeline. Check API connectivity or inputs.`);
     } finally {
       setLoading(false);

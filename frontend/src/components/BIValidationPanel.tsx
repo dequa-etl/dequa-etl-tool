@@ -250,7 +250,7 @@ export default function BIValidationPanel() {
     try {
       const cfgs = await safeGetConfigs();
       setSavedConfigs(cfgs || []);
-    } catch (e) {
+    } catch {
       console.error('Failed to load BI configs:', e);
     }
   };
@@ -406,7 +406,7 @@ export default function BIValidationPanel() {
     try {
       const results = await safeGetResults(config.id);
       setHistoryResults(results || []);
-    } catch (e) {
+    } catch {
       setHistoryResults([]);
     } finally {
       setHistoryLoading(false);

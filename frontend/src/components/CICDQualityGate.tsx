@@ -59,7 +59,7 @@ export const CICDQualityGate: React.FC = () => {
         const data = await yamlRes.json();
         setYamlSnippet(data.yaml_content || '');
       }
-    } catch (err) {
+    } catch {
       console.error('Error fetching CI/CD gate data:', err);
     } finally {
       setLoading(false);
@@ -109,7 +109,7 @@ export const CICDQualityGate: React.FC = () => {
           toast.error('PR Quality Gate Blocked (Contract Violation)');
         }
       }
-    } catch (err) {
+    } catch {
       toast.error('Simulation failed');
     } finally {
       setSimEvaluating(false);

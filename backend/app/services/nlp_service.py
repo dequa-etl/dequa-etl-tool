@@ -188,6 +188,28 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
 
     # Natural-language "from <db> to <db>" / "source ... target ..." cross-connection phrasing
     if not specified_db or not target_db:
+        explicit_from_to = re.search(
+            r"\bfrom\s+(.+?)\s+to\s+(.+?)(?:\s+for\s+table|\s+for\s+|\s+with\s+|\s+on\s+|,|\.|$)",
+            prompt,
+            re.IGNORECASE,
+        )
+        if explicit_from_to:
+            if not specified_db:
+                specified_db = explicit_from_to.group(1).strip()
+            if not target_db:
+                target_db = explicit_from_to.group(2).strip()
+        else:
+            explicit_source_target = re.search(
+                r"\bs(?:ource)?\s+(.+?)\s+target\s+(.+?)(?:\s+for\s+table|\s+for\s+|\s+with\s+|\s+on\s+|,|\.|$)",
+                prompt,
+                re.IGNORECASE,
+            )
+            if explicit_source_target:
+                if not specified_db:
+                    specified_db = explicit_source_target.group(1).strip()
+                if not target_db:
+                    target_db = explicit_source_target.group(2).strip()
+
         prompt_lower_for_refs = prompt_lower
         source_marker = prompt_lower_for_refs.find("source ")
         if source_marker < 0 or (source_marker > 0 and prompt_lower_for_refs[source_marker - 1].isalnum()):
@@ -207,7 +229,7 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
                 if candidate_index >= 0 and (separator < 0 or candidate_index < separator):
                     separator = candidate_index
                     separator_label = candidate
-            if separator >= 0:
+            if separator >= 0 and not (specified_db and target_db):
                 source_ref = remainder[:separator].strip()
                 target_remainder = remainder[separator + len(separator_label):].strip()
                 if target_remainder.lower().startswith("the "):

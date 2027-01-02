@@ -75,7 +75,7 @@ export const FinOpsCostManager: React.FC = () => {
         const data = await res.json();
         setSummary(data);
       }
-    } catch (err) {
+    } catch {
       console.error('Error fetching fleet spend:', err);
     }
   }, []);
@@ -93,7 +93,7 @@ export const FinOpsCostManager: React.FC = () => {
         setQueryLogs(data.expensive_queries || []);
         setRecommendations(data.recommendations || []);
       }
-    } catch (err) {
+    } catch {
       console.error('Error analyzing connection:', err);
     } finally {
       setRefreshing(false);
@@ -156,7 +156,7 @@ export const FinOpsCostManager: React.FC = () => {
         setShowBudgetModal(false);
         toast.success('Budget quota updated successfully');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to update budget');
     }
   };
