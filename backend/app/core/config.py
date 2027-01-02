@@ -193,3 +193,23 @@ def resolve_file_connection_path(raw_folder: str | None) -> str:
             f"folder_path escapes the upload directory: {raw_folder!r}"
         )
     return resolved
+
+
+def resolve_file_within_root(root: str, untrusted_name: str) -> str:
+    """Resolve a caller-supplied filename while confining it to ``root``."""
+    name = str(untrusted_name).strip()
+    if (
+        not name
+        or name in (".", "..")
+        or os.path.basename(name) != name
+        or "/" in name
+        or "\\" in name
+        or "\x00" in name
+    ):
+        raise ValueError("filename must be a single path component")
+
+    root_real = os.path.realpath(root)
+    resolved = os.path.realpath(os.path.join(root_real, name))
+    if resolved == root_real or os.path.commonpath((root_real, resolved)) != root_real:
+        raise ValueError("filename escapes the file connection root")
+    return resolved

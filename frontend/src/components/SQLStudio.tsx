@@ -132,7 +132,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
   const loadSchemas = async (connId: number) => {
     setSchemaLoading(true);
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const res = await fetch(`${apiOrigin}/api/v1/connections/${connId}/schemas`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
@@ -157,7 +157,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
   const loadTables = async (connId: number, schema: string) => {
     setSchemaLoading(true);
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const res = await fetch(`${apiOrigin}/api/v1/connections/${connId}/tables?schema=${schema}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
@@ -182,7 +182,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
     setExpandedTables(prev => ({ ...prev, [tableName]: true }));
     if (!tableColumns[tableName] && selectedConnectionId) {
       try {
-        const token = localStorage.getItem('dequa_token');
+        const token = apiService.getToken();
         const res = await fetch(
           `${apiOrigin}/api/v1/connections/${selectedConnectionId}/tables/${tableName}/columns?schema=${selectedSchema}`,
           { headers: token ? { Authorization: `Bearer ${token}` } : {} }
@@ -211,7 +211,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
         if (!selectedConnectionId) {
           throw new Error('Please select a database connection first.');
         }
-        const token = localStorage.getItem('dequa_token');
+        const token = apiService.getToken();
         const res = await fetch(`${apiOrigin}/api/v1/connections/${selectedConnectionId}/execute`, {
           method: 'POST',
           headers: {
@@ -227,7 +227,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
         resultData = await res.json();
       } else {
         // Federated Virtual Engine (DuckDB)
-        const token = localStorage.getItem('dequa_token');
+        const token = apiService.getToken();
         const res = await fetch(`${apiOrigin}/api/v1/query-federation/execute`, {
           method: 'POST',
           headers: {
@@ -297,7 +297,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
     setLoading(true);
     setQueryError('');
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const res = await fetch(`${apiOrigin}/api/v1/query-federation/explain`, {
         method: 'POST',
         headers: {
@@ -389,10 +389,10 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
       </StandardKPIGrid>
 
       <div className="flex flex-col h-[calc(100vh-280px)] min-h-[500px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden font-sans">
-      
+
       {/* Studio Header & Mode Switcher */}
       <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        
+
         <div className="flex items-center gap-3">
           <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold shadow-sm">
             <Terminal size={16} />
@@ -488,7 +488,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
 
       {/* Main Studio Body: Sidebar Schema + Editor + Results */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        
+
         {/* Left Explorer (Direct Mode Only) */}
         {mode === 'direct' && (
           <div className="w-64 border-r border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 flex flex-col shrink-0">
@@ -538,7 +538,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
 
         {/* Center Editor + Bottom Output */}
         <div className="flex-1 flex flex-col min-w-0">
-          
+
           {/* Query Editor Bar */}
           <div className="h-44 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-slate-100 flex flex-col relative shrink-0">
             <div className="px-4 py-1.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between text-[10px] text-slate-400 font-mono">
@@ -573,7 +573,7 @@ export const SQLStudio: React.FC<SQLStudioProps> = ({
 
           {/* Bottom Tabs & Result Area */}
           <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-slate-900">
-            
+
             {/* Sub-tab navigation */}
             <div className="px-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-1">

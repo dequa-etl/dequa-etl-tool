@@ -152,6 +152,7 @@ def test_database_connection(db_type: str, details: dict) -> dict:
     if db_type_lower == "sftp":
         try:
             import io, paramiko
+            from app.core.ssh import create_verified_ssh_client
             in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
             host = details.get("host", "")
             if in_docker and host in ("localhost", "127.0.0.1", "::1"):
@@ -159,8 +160,7 @@ def test_database_connection(db_type: str, details: dict) -> dict:
             pkey = None
             if details.get("ssh_pkey"):
                 pkey = paramiko.RSAKey.from_private_key(io.StringIO(details["ssh_pkey"]))
-            client = paramiko.SSHClient()
-            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client = create_verified_ssh_client()
             client.connect(
                 hostname=host,
                 port=int(details.get("port", 22)),

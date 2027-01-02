@@ -183,12 +183,27 @@ def compile_nl_rule_deterministic(text: str, columns: List[str],
 
         # Freshness must be checked before the accepted-values pattern below:
         # "updated within 24 hours" would otherwise match the "\bin\b" branch.
-        if re.search(r"(fresh|recent|updated|within|last)\s.*(hour|day|minute)", t):
-            m = re.search(r"(\d+)\s*(hour|day|minute)", t)
+        freshness_context = any(word in t for word in ("fresh", "recent", "updated", "within", "last"))
+        duration_unit = next((unit for unit in ("hour", "day", "minute") if unit in t), None)
+        if freshness_context and duration_unit:
+            duration = None
+            for index, char in enumerate(t):
+                if not char.isdigit():
+                    continue
+                end = index
+                while end < len(t) and t[end].isdigit():
+                    end += 1
+                digit_end = end
+                while end < len(t) and t[end].isspace():
+                    end += 1
+                unit = next((candidate for candidate in ("hour", "day", "minute") if t.startswith(candidate, end)), None)
+                if unit:
+                    duration = (int(t[index:digit_end]), unit)
+                    break
             hours = 24
-            if m:
-                n = int(m.group(1))
-                hours = n if m.group(2) == "hour" else n * 24 if m.group(2) == "day" else max(1, n // 60)
+            if duration:
+                n, unit = duration
+                hours = n if unit == "hour" else n * 24 if unit == "day" else max(1, n // 60)
             return {**base, "column": col, "rule": "freshness", "value": hours}
 
         if "future" in t and ("date" in t or "time" in t or col):
@@ -196,9 +211,20 @@ def compile_nl_rule_deterministic(text: str, columns: List[str],
                     "sql": f"SELECT COUNT(1) FROM {{table}} WHERE {col} > CURRENT_TIMESTAMP",
                     "threshold": 0, "description": f"{col} must never be in the future"}
 
-        m = re.search(r"\b(?:one of|in)\b\s*[\(\[]?\s*([\w\s,'\"-]+)[\)\]]?$", t)
-        if m:
-            values = [v.strip(" '\"") for v in m.group(1).split(",") if v.strip(" '\"")]
+        accepted_marker = t.find("one of")
+        marker_end = accepted_marker
+        if accepted_marker < 0:
+            accepted_marker = t.find(" in ")
+            if accepted_marker >= 0:
+                accepted_marker += 1
+                marker_end = accepted_marker + len("in")
+        if accepted_marker >= 0:
+            if marker_end == accepted_marker:
+                marker_end = accepted_marker + len("one of")
+            values_text = t[marker_end:]
+            values_text = values_text.strip(" ([")
+            values_text = values_text.rstrip(")]")
+            values = [v.strip(" '\"") for v in values_text.split(",") if v.strip(" '\"")]
             if values:
                 pattern = "^(" + "|".join(re.escape(v) for v in values) + ")$"
                 return {**base, "column": col, "rule": "regex", "value": pattern}

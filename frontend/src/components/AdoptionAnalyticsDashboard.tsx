@@ -5,7 +5,7 @@ import {
   MessageSquare, Star, ThumbsUp, AlertCircle,
   HeartHandshake
 } from 'lucide-react';
-import { apiOrigin } from '../services/api';
+import { apiOrigin, apiService } from '../services/api';
 import { toast } from '../utils/toast';
 import { PilotManagementDashboard } from './PilotManagementDashboard';
 import { CustomerSuccessDashboard } from './CustomerSuccessDashboard';
@@ -80,7 +80,7 @@ export const AdoptionAnalyticsDashboard: React.FC = () => {
   const fetchAnalytics = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const res = await fetch(`${apiOrigin}/api/v1/analytics/overview`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
@@ -134,7 +134,7 @@ export const AdoptionAnalyticsDashboard: React.FC = () => {
   const fetchFeedbackData = useCallback(async () => {
     setLoadingFeedback(true);
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
 
       const [sumRes, listRes] = await Promise.all([
@@ -168,7 +168,7 @@ export const AdoptionAnalyticsDashboard: React.FC = () => {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('dequa_token') || ''}`
+          Authorization: `Bearer ${apiService.getToken()}`
         },
         body: JSON.stringify({ status: newStatus })
       });

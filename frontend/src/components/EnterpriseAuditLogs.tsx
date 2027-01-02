@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {   Download, RefreshCw, ShieldCheck, Lock, Activity, Users
 } from 'lucide-react';
-import { apiOrigin } from '../services/api';
+import { apiOrigin, apiService } from '../services/api';
 import { toast } from '../utils/toast';
 import {
   StandardPageHeader,
@@ -35,7 +35,7 @@ export const EnterpriseAuditLogs: React.FC = () => {
   const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const res = await fetch(`${apiOrigin}/api/v1/admin/audit-logs?limit=500`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });

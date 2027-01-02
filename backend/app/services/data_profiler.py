@@ -58,7 +58,8 @@ def _load_sample_df(conn_model, table_name: str, limit: int = 5000) -> pd.DataFr
         from app.services.validation_engine import _DuckDBFileEngine
         engine = _DuckDBFileEngine(conn_model.connection_details)
         with engine.connect() as conn:
-            return conn.execute(f'SELECT * FROM "{table_name}" LIMIT {int(limit)}').df()
+            from app.services.validation_engine import _qt
+            return conn.execute(f'SELECT * FROM {_qt(table_name, "file")} LIMIT ?', [int(limit)]).df()
 
     from app.services.validation_engine import _engine_ctx, _qt
     from sqlalchemy import text
@@ -79,14 +80,16 @@ def _count_rows(conn_model, table_name: str) -> Optional[int]:
             from app.services.validation_engine import _DuckDBFileEngine
             engine = _DuckDBFileEngine(conn_model.connection_details)
             with engine.connect() as conn:
-                return int(conn.execute(f'SELECT COUNT(1) FROM "{table_name}"').fetchone()[0])
+                from app.services.validation_engine import _qt
+                return int(conn.execute(f'SELECT COUNT(1) FROM {_qt(table_name, "file")}').fetchone()[0])
         if db_type == "api":
             return None
         from app.services.validation_engine import _engine_ctx, _qt
         from sqlalchemy import text
         with _engine_ctx(conn_model) as engine:
             with engine.connect() as conn:
-                row = conn.execute(text(f"SELECT COUNT(1) FROM {_qt(table_name, db_type)}")).fetchone()
+                quoted_table = _qt(table_name, db_type)
+                row = conn.execute(text(f"SELECT COUNT(1) FROM {quoted_table}")).fetchone()
                 return int(row[0]) if row else None
     except Exception:
         return None

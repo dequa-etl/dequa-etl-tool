@@ -1,6 +1,7 @@
 import logging
 import os
 import json
+import re
 import subprocess
 from datetime import datetime
 from typing import Dict, Any, List
@@ -13,10 +14,45 @@ logger = logging.getLogger(__name__)
 GITOPS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "gitops_pipelines"))
 
 _TRACKED_FILE = ".dequa_tracked_pipelines.json"
+_INTERNAL_REPO_FILES = {_TRACKED_FILE, ".git", ".mock_git_log"}
+
+
+def _safe_repo_path(repo_path: str, untrusted_name: str) -> str:
+    """Resolve a repository filename only when it is a safe, single component."""
+    name = str(untrusted_name)
+    if (
+        not name
+        or name in (".", "..")
+        or os.path.basename(name) != name
+        or "/" in name
+        or "\\" in name
+        or "\x00" in name
+        or (name not in _INTERNAL_REPO_FILES and not re.match(r"^[A-Za-z0-9][A-Za-z0-9._ -]*$", name))
+    ):
+        raise ValueError("invalid repository filename")
+    root = os.path.realpath(repo_path)
+    resolved = os.path.realpath(os.path.join(root, name))
+    if os.path.commonpath((root, resolved)) != root:
+        raise ValueError("repository filename escapes its root")
+    return resolved
+
+
+def _pipeline_file_path(repo_path: str, pipeline_name: str) -> str:
+    name = str(pipeline_name)
+    if ".." in name or name in (".", ".."):
+        raise ValueError("invalid pipeline name")
+    filename = f"{name}.json"
+    return _safe_repo_path(repo_path, filename)
 
 
 def get_repo_path(tenant_id: int, environment_id: int) -> str:
-    path = os.path.join(GITOPS_DIR, f"tenant_{tenant_id}", f"env_{environment_id}")
+    try:
+        tenant_part = f"tenant_{int(tenant_id)}"
+        environment_part = f"env_{int(environment_id)}"
+    except (TypeError, ValueError) as exc:
+        raise ValueError("invalid tenant or environment id") from exc
+    path = _safe_repo_path(GITOPS_DIR, tenant_part)
+    path = _safe_repo_path(path, environment_part)
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -32,7 +68,7 @@ def run_git_command(repo_dir: str, args: List[str]) -> Dict[str, Any]:
     """
     try:
         # Auto-init on first use if this directory isn't a git repo yet.
-        if args[0] != "init" and not os.path.exists(os.path.join(repo_dir, ".git")):
+        if args[0] != "init" and not os.path.exists(_safe_repo_path(repo_dir, ".git")):
             subprocess.run(["git", "init"], cwd=repo_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
             subprocess.run(["git", "config", "user.name", "Dequa Agent"], cwd=repo_dir, check=True)
             subprocess.run(["git", "config", "user.email", "agent@dequa.com"], cwd=repo_dir, check=True)
@@ -49,7 +85,7 @@ def run_git_command(repo_dir: str, args: List[str]) -> Dict[str, Any]:
 def _simulate_git_command(repo_dir: str, args: List[str]) -> str:
     """Fallback used ONLY when the git binary is not installed on this host at all.
     Every message here is explicit that nothing real happened."""
-    mock_log_file = os.path.join(repo_dir, ".mock_git_log")
+    mock_log_file = _safe_repo_path(repo_dir, ".mock_git_log")
     if args[0] == "init":
         with open(mock_log_file, "a") as f:
             f.write(f"[{datetime.utcnow().isoformat()}] SIMULATED init — git is not installed on this server\n")
@@ -99,7 +135,7 @@ def _read_tracked_names(repo_path: str) -> set:
     """Names of pipelines that were part of the last successful commit — i.e. known
     to have actually been written to git before, as opposed to pipelines that only
     exist in the DB and have never been committed yet."""
-    path = os.path.join(repo_path, _TRACKED_FILE)
+    path = _safe_repo_path(repo_path, _TRACKED_FILE)
     if not os.path.exists(path):
         return set()
     try:
@@ -110,7 +146,7 @@ def _read_tracked_names(repo_path: str) -> set:
 
 
 def _write_tracked_names(repo_path: str, names) -> None:
-    path = os.path.join(repo_path, _TRACKED_FILE)
+    path = _safe_repo_path(repo_path, _TRACKED_FILE)
     with open(path, "w") as f:
         json.dump(sorted(names), f)
 
@@ -151,7 +187,7 @@ def get_gitops_status(db: Session, tenant_id: int, environment_id: int) -> Dict[
 
     # Compare
     for filename, p in db_map.items():
-        file_path = os.path.join(repo_path, filename)
+        file_path = _safe_repo_path(repo_path, filename)
         serialized = serialize_pipeline(p)
 
         if filename not in disk_files:
@@ -193,7 +229,7 @@ def get_gitops_status(db: Session, tenant_id: int, environment_id: int) -> Dict[
     for filename in disk_files:
         if filename not in db_map:
             try:
-                with open(os.path.join(repo_path, filename), "r") as f:
+                with open(_safe_repo_path(repo_path, filename), "r") as f:
                     disk_content = json.load(f)
                 deleted.append({
                     "name": disk_content.get("name", filename.replace(".json", "")),
@@ -209,7 +245,7 @@ def get_gitops_status(db: Session, tenant_id: int, environment_id: int) -> Dict[
     git_status_result = run_git_command(repo_path, ["status"])
 
     # Check commit logs (mock or real)
-    mock_log_file = os.path.join(repo_path, ".mock_git_log")
+    mock_log_file = _safe_repo_path(repo_path, ".mock_git_log")
     commit_history = []
     if os.path.exists(mock_log_file):
         with open(mock_log_file, "r") as f:
@@ -243,7 +279,7 @@ def commit_gitops_changes(db: Session, tenant_id: int, environment_id: int, mess
 
     # Write all DB pipelines to disk
     for p in db_pipelines:
-        file_path = os.path.join(repo_path, f"{p.name}.json")
+        file_path = _pipeline_file_path(repo_path, p.name)
         serialized = serialize_pipeline(p)
         with open(file_path, "w") as f:
             json.dump(serialized, f, indent=2)
@@ -253,7 +289,7 @@ def commit_gitops_changes(db: Session, tenant_id: int, environment_id: int, mess
     removed_count = 0
     for filename in disk_files:
         if filename not in db_names:
-            os.remove(os.path.join(repo_path, filename))
+            os.remove(_safe_repo_path(repo_path, filename))
             removed_count += 1
 
     # Run Git add & commit
@@ -298,7 +334,7 @@ def pull_gitops_changes(db: Session, tenant_id: int, environment_id: int, remote
     disk_pipeline_names = set()
 
     for filename in disk_files:
-        file_path = os.path.join(repo_path, filename)
+        file_path = _safe_repo_path(repo_path, filename)
         try:
             with open(file_path, "r") as f:
                 cfg = json.load(f)

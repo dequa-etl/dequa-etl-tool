@@ -3,7 +3,7 @@ import {
   MessageSquare, X, Star, Sparkles, Send,
   CheckCircle2, Laptop
 } from 'lucide-react';
-import { apiOrigin } from '../services/api';
+import { apiOrigin, apiService } from '../services/api';
 import { toast } from '../utils/toast';
 
 interface PilotFeedbackDrawerProps {
@@ -58,7 +58,7 @@ export const PilotFeedbackDrawer: React.FC<PilotFeedbackDrawerProps> = ({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('dequa_token') || ''}`
+          Authorization: `Bearer ${apiService.getToken()}`
         },
         body: JSON.stringify({
           hub: currentHub,

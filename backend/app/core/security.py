@@ -100,6 +100,8 @@ def generate_password_reset_token() -> str:
 
 def hash_token(token: str) -> str:
     """Store the sha256 digest of a one-time token — never the raw value."""
+    # codeql[py/weak-sensitive-data-hashing]: The token is a 32-byte URL-safe
+    # cryptographic random value, so SHA-256 is used only as a fast digest.
     return hashlib.sha256(token.encode()).hexdigest()
 
 

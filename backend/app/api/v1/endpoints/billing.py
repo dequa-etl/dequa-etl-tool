@@ -46,7 +46,7 @@ def get_billing_status(
 
     # Fetch limits using existing helpers
     quotas = deps.get_tier_quotas(tenant.subscription_tier)
-    
+
     # 1. Pipeline count
     current_pipes = (
         db.query(models.Pipeline)
@@ -123,14 +123,20 @@ def create_checkout_session(
     tenant.stripe_price_id = f"price_{tier}_{payload.billing_cycle}"
     tenant.stripe_subscription_id = f"sub_mock_{tenant_id}_{int(datetime.utcnow().timestamp())}"
     tenant.stripe_customer_id = f"cus_mock_{tenant_id}"
-    
+
     db.commit()
     db.refresh(tenant)
 
     # Log subscription update activity
     import logging
     logger = logging.getLogger("fastapi")
-    logger.info(f"[Billing] Tenant {tenant_id} updated plan to {tier} ({payload.billing_cycle}) by user {current_user.email}")
+    logger.info(
+        "[Billing] Tenant %s updated plan to %s (%s) by user_id=%s",
+        tenant_id,
+        tier,
+        payload.billing_cycle,
+        current_user.id,
+    )
 
     return {
         "success": True,
@@ -181,5 +187,5 @@ def get_billing_invoices(
             status="paid",
             tier=tenant.subscription_tier.capitalize()
         ))
-        
+
     return invoices

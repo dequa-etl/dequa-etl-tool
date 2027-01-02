@@ -93,7 +93,7 @@ export default function BIValidationPanel() {
   const handleAutoGenerateQuery = async () => {
     setIsAutoGenerating(true);
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -175,7 +175,7 @@ export default function BIValidationPanel() {
     if (typeof (apiService as any).runBIValidationConfig === 'function') {
       return await (apiService as any).runBIValidationConfig(configId);
     }
-    const token = localStorage.getItem('dequa_token');
+    const token = apiService.getToken();
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const response = await fetch(`${BASE_URL}/bi-validation/configs/${configId}/run`, {
@@ -190,7 +190,7 @@ export default function BIValidationPanel() {
     if (typeof (apiService as any).getBIValidationConfigs === 'function') {
       return await (apiService as any).getBIValidationConfigs();
     }
-    const token = localStorage.getItem('dequa_token');
+    const token = apiService.getToken();
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const response = await fetch(`${BASE_URL}/bi-validation/configs`, { headers });
@@ -202,7 +202,7 @@ export default function BIValidationPanel() {
     if (typeof (apiService as any).createBIValidationConfig === 'function') {
       return await (apiService as any).createBIValidationConfig(payload);
     }
-    const token = localStorage.getItem('dequa_token');
+    const token = apiService.getToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const response = await fetch(`${BASE_URL}/bi-validation/configs`, { method: 'POST', headers, body: JSON.stringify(payload) });
@@ -214,7 +214,7 @@ export default function BIValidationPanel() {
     if (typeof (apiService as any).updateBIValidationConfig === 'function') {
       return await (apiService as any).updateBIValidationConfig(configId, payload);
     }
-    const token = localStorage.getItem('dequa_token');
+    const token = apiService.getToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const response = await fetch(`${BASE_URL}/bi-validation/configs/${configId}`, { method: 'PUT', headers, body: JSON.stringify(payload) });
@@ -226,7 +226,7 @@ export default function BIValidationPanel() {
     if (typeof (apiService as any).deleteBIValidationConfig === 'function') {
       return await (apiService as any).deleteBIValidationConfig(configId);
     }
-    const token = localStorage.getItem('dequa_token');
+    const token = apiService.getToken();
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const response = await fetch(`${BASE_URL}/bi-validation/configs/${configId}`, { method: 'DELETE', headers });
@@ -238,7 +238,7 @@ export default function BIValidationPanel() {
     if (typeof (apiService as any).getBIValidationResults === 'function') {
       return await (apiService as any).getBIValidationResults(configId);
     }
-    const token = localStorage.getItem('dequa_token');
+    const token = apiService.getToken();
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const response = await fetch(`${BASE_URL}/bi-validation/results/${configId}`, { headers });
@@ -551,7 +551,7 @@ export default function BIValidationPanel() {
         const delta = row[`${selectedMetric}_delta`] ?? ((row[`${selectedMetric}_bi`] ?? row.revenue_bi ?? 0) - (row[`${selectedMetric}_wh`] ?? row.revenue_wh ?? 0));
         return (
           <span className={`text-right font-mono font-bold tabular-nums ${delta < 0 ? 'text-rose-600 dark:text-rose-400' : delta > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}`}>
-            {selectedMetric === 'revenue' 
+            {selectedMetric === 'revenue'
               ? (delta > 0 ? `+$${delta.toLocaleString()}` : delta < 0 ? `-$${Math.abs(delta).toLocaleString()}` : '$0')
               : (delta > 0 ? `+${delta.toLocaleString()}` : delta.toLocaleString())
             }
@@ -614,7 +614,7 @@ export default function BIValidationPanel() {
   if (viewMode === 'configure') {
     return (
       <div className="space-y-6 animate-in fade-in duration-300 text-slate-900 dark:text-slate-100 font-sans max-w-[1600px] mx-auto">
-        
+
         {/* Navigation Action Header */}
         <div className="flex items-center justify-between p-4 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm">
           <div className="flex items-center space-x-4">
@@ -656,7 +656,7 @@ export default function BIValidationPanel() {
 
         {/* Configuration Full Page Card */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-8 shadow-sm">
-          
+
           {/* Section 1: BI Source & Tool Identity */}
           <div className="space-y-5">
             <div className="border-b border-slate-100 dark:border-slate-800 pb-3 flex items-center justify-between">
@@ -869,11 +869,11 @@ export default function BIValidationPanel() {
   // ─── DASHBOARD VIEW ─────────────────────────────────────────────────────────
   return (
     <div className="space-y-5 animate-in fade-in duration-300 text-slate-900 dark:text-slate-100 font-sans max-w-[1600px] mx-auto">
-      
+
       {/* ── Glassmorphism toolbar ── */}
       <div className="bg-white/60 dark:bg-slate-900/60 backdrop-blur-lg rounded-2xl border border-slate-200/60 dark:border-slate-700/50 p-4 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          
+
           {/* Left Title & Icon */}
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-blue-600 rounded-xl shrink-0">
@@ -1072,7 +1072,7 @@ export default function BIValidationPanel() {
 
           {/* Main Visualization Comparison & Data Diff Section */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-6 shadow-sm">
-            
+
             {/* Controls & View Switcher */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
               <div className="flex items-center space-x-3">
@@ -1130,7 +1130,7 @@ export default function BIValidationPanel() {
                     const whVal = point[`${selectedMetric}_wh`] ?? point.revenue_wh ?? 0;
                     const biVal = point[`${selectedMetric}_bi`] ?? point.revenue_bi ?? 0;
                     const maxVal = Math.max(...validationData.series_comparison.map(p => Math.max(p[`${selectedMetric}_wh`] ?? 0, p[`${selectedMetric}_bi`] ?? 0))) * 1.2 || 20000;
-                    
+
                     const whHeightPct = Math.min(100, Math.max(10, (whVal / maxVal) * 100));
                     const biHeightPct = Math.min(100, Math.max(10, (biVal / maxVal) * 100));
                     const deltaVal = Math.abs(biVal - whVal);
@@ -1138,7 +1138,7 @@ export default function BIValidationPanel() {
 
                     return (
                       <div key={index} className="flex-1 flex flex-col items-center h-full justify-end group relative">
-                        
+
                         {/* Discrepancy Alert Tag */}
                         {hasMismatch && (
                           <div className="absolute -top-10 px-2 py-0.5 bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-500/40 rounded-full text-[10px] font-bold shadow-sm z-10">
@@ -1195,7 +1195,7 @@ export default function BIValidationPanel() {
             {/* View 2: Detailed Dynamic Matrix Table View */}
             {activeView === 'table' && (
               <div className="space-y-4">
-                
+
                 {/* Table Search and Filters */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 dark:bg-slate-950/40 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
                   <div className="relative flex-1 max-w-md">
@@ -1320,7 +1320,7 @@ export default function BIValidationPanel() {
                   >
                     <History size={13} /> Logs
                   </button>
-                  
+
                   <button
                     onClick={() => handleRunSingleRule(cfg.id, cfg.name)}
                     className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-semibold flex items-center gap-1 cursor-pointer"

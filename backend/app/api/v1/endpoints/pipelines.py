@@ -13,6 +13,7 @@ from app.services.validation_engine import execute_validation_job, request_cance
 from app.services.scheduler_service import SchedulerService
 from app.api import deps
 from app.core.task_queue import submit_job
+from app.core.error_handling import public_error_detail
 
 
 def _apply_schedule(pipeline) -> None:
@@ -472,17 +473,17 @@ def _mask_pii_value(val: str, pii_type: str) -> str:
 def mask_mismatch_samples(samples: list, user_role: str) -> list:
     if not samples:
         return samples
-    
+
     masked = []
     for s in samples:
         if not isinstance(s, dict):
             masked.append(s)
             continue
-            
+
         col_name = str(s.get("column", ""))
         src_val = str(s.get("source_value", ""))
         tgt_val = str(s.get("target_value", ""))
-        
+
         pii_type = None
         col_lower = col_name.lower()
         if "email" in col_lower:
@@ -493,7 +494,7 @@ def mask_mismatch_samples(samples: list, user_role: str) -> list:
             pii_type = "SSN"
         elif "card" in col_lower or "credit" in col_lower or "cc_num" in col_lower:
             pii_type = "CREDIT_CARD"
-            
+
         # Regex checks on value patterns if column name didn't identify PII
         if not pii_type:
             for val in (src_val, tgt_val):
@@ -506,7 +507,7 @@ def mask_mismatch_samples(samples: list, user_role: str) -> list:
                 elif re.match(r"^(?:\d{4}-){3}\d{4}$|^\d{16}$", val):
                     pii_type = "CREDIT_CARD"
                     break
-                    
+
         if pii_type and user_role in ("viewer", "data_engineer"):
             s_copy = dict(s)
             s_copy["source_value"] = _mask_pii_value(src_val, pii_type)
@@ -527,7 +528,7 @@ def get_validation_job(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     deps.require_tenant_access(job.tenant_id, current_user)
-    
+
     job_resp = schemas.ValidationJobResponse.model_validate(job)
     user_role = current_user.role.value if hasattr(current_user.role, 'value') else str(current_user.role)
     if user_role in ("viewer", "data_engineer") and job_resp.mismatch_samples:
@@ -549,19 +550,19 @@ def get_validation_jobs(
         models.ValidationJob.tenant_id == tenant_id,
         models.ValidationJob.environment_id == environment_id,
     ).order_by(models.ValidationJob.id.desc())
-    
+
     total = base.count()
     jobs = base.offset(skip).limit(limit).all()
-    
+
     user_role = current_user.role.value if hasattr(current_user.role, 'value') else str(current_user.role)
-    
+
     job_items = []
     for job in jobs:
         job_resp = schemas.ValidationJobResponse.model_validate(job)
         if user_role in ("viewer", "data_engineer") and job_resp.mismatch_samples:
             job_resp.mismatch_samples = mask_mismatch_samples(job_resp.mismatch_samples, user_role)
         job_items.append(job_resp)
-        
+
     return {"total": total, "items": job_items}
 
 
@@ -575,7 +576,7 @@ def delete_validation_job(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     deps.require_tenant_access(job.tenant_id, current_user)
-    
+
     db.delete(job)
     db.commit()
     return None
@@ -592,11 +593,11 @@ def bulk_delete_validation_jobs(
     current_user: models.User = Depends(deps.require_admin),
 ):
     jobs = db.query(models.ValidationJob).filter(models.ValidationJob.id.in_(payload.job_ids)).all()
-    
+
     for job in jobs:
         deps.require_tenant_access(job.tenant_id, current_user)
         db.delete(job)
-        
+
     db.commit()
     return {"detail": f"Successfully deleted {len(jobs)} validation runs."}
 
@@ -792,7 +793,10 @@ def bulk_run_pipelines(
             submit_job(_run_job, job.id)
             launched.append({"pipeline_id": pid, "job_id": job.id})
         except Exception as exc:
-            errors.append({"pipeline_id": pid, "error": str(exc)})
+            errors.append({
+                "pipeline_id": pid,
+                "error": public_error_detail(exc, log_message=f"Failed to launch pipeline {pid}"),
+            })
     return {"launched": launched, "errors": errors, "total": len(launched)}
 
 
@@ -1283,12 +1287,11 @@ def profile_table_columns(
     if db_type == "file":
         try:
             import duckdb
-            from app.core.config import resolve_file_connection_path
+            from app.core.config import resolve_file_connection_path, resolve_file_within_root
             details = conn.connection_details or {}
             raw_folder = details.get("folder_path") or details.get("file_path") or details.get("database") or "test_files"
             folder = resolve_file_connection_path(raw_folder)
-            sanitized_name = os.path.basename(table)
-            file_path = os.path.abspath(os.path.join(folder, sanitized_name)).replace("\\", "/")
+            file_path = resolve_file_within_root(folder, table)
             if not os.path.exists(file_path):
                 raise HTTPException(status_code=404, detail=f"File '{table}' not found in folder '{folder}'")
 
@@ -1631,7 +1634,10 @@ def run_dbt_project(
     from app.services.dbt_service import DbtService
     result = DbtService.run_dbt_build(payload.project_dir, payload.target)
     if result["status"] == "error":
-        raise HTTPException(status_code=400, detail=result["message"])
+        raise HTTPException(
+            status_code=400,
+            detail=public_error_detail(log_message="dbt build failed"),
+        )
     return result
 
 class WebhookPayload(BaseModel):
@@ -1671,7 +1677,7 @@ def webhook_trigger_pipeline(
         pipeline = query.filter(models.Pipeline.id == pipeline_id).first()
     else:
         pipeline = query.filter(models.Pipeline.name == pipeline_name).first()
-        
+
     if not pipeline:
         # Pipeline existence is confirmed BEFORE job creation — no orphan jobs can be created.
         raise HTTPException(status_code=404, detail="Pipeline not found")
@@ -1686,7 +1692,7 @@ def webhook_trigger_pipeline(
     db.add(job)
     db.commit()
     db.refresh(job)
-    
+
     submit_job(_run_job, job.id)
     return {
         "status": "success",
@@ -1731,12 +1737,12 @@ def get_static_site_docs(
     if not pipeline:
         raise HTTPException(status_code=404, detail="Pipeline not found")
     deps.require_resource_tenant(pipeline.tenant_id, current_user)
-        
+
     contract_yaml = pipeline.contract_yaml or ""
     constraints = []
     db_type = "unknown"
     table = pipeline.source_table or "unknown"
-    
+
     if contract_yaml:
         try:
             contract = yaml.safe_load(contract_yaml)
@@ -1747,11 +1753,11 @@ def get_static_site_docs(
                 table = contract.get("table", table)
         except Exception:
             pass
-            
+
     latest_job = db.query(models.ValidationJob).filter(
         models.ValidationJob.pipeline_id == pipeline.id
     ).order_by(models.ValidationJob.started_at.desc()).first()
-    
+
     results = []
     if latest_job:
         for r in latest_job.results:
@@ -1761,7 +1767,7 @@ def get_static_site_docs(
                 "status": "PASSED" if not r.is_anomaly else "FAILED",
                 "message": f"Source: {r.source_value} | Target: {r.target_value}"
             })
-            
+
     def getPipelineStatusBadge(status):
         if status == "passed":
             return '<span class="badge badge-passed">Passed</span>'
@@ -1914,7 +1920,7 @@ def get_static_site_docs(
                 <tbody>
             '''}
     """
-    
+
     if results:
         for res in results:
             badge_html = getPipelineStatusBadge(res["status"].lower())
@@ -1926,10 +1932,10 @@ def get_static_site_docs(
                 </tr>
             """
         html += "</tbody></table>"
-        
+
     html += """
         </div>
-        
+
         <div class="card">
             <h2 class="card-title">Defined Assertions</h2>
             <table>
@@ -1952,12 +1958,12 @@ def get_static_site_docs(
                 <td>{" | ".join(f'<span class="font-mono">{r}</span>' for r in rules)}</td>
             </tr>
         """
-        
+
     html += """
                 </tbody>
             </table>
         </div>
-        
+
         <div style="text-align: center; color: #4b5563; font-size: 0.75rem; margin-top: 3rem;">
             Generated by Dequa Observability Engine &bull; Live SaaS Report Agent
         </div>

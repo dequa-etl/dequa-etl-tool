@@ -98,7 +98,8 @@ class VisualCanvasService:
 
                 if ntype == "source" and table_name:
                     try:
-                        res = db.execute(text(f"SELECT COUNT(*) FROM {table_name}")).scalar()
+                        from app.services.validation_engine import _qt
+                        res = db.execute(text(f"SELECT COUNT(*) FROM {_qt(str(table_name), 'postgresql')}")).scalar()
                         rows_processed = int(res or 0)
                         log_msg = f"Extracted {rows_processed} live records from PostgreSQL table [{table_name}]."
                     except Exception as err:
@@ -124,7 +125,8 @@ class VisualCanvasService:
 
                 elif ntype == "target" and table_name:
                     try:
-                        res = db.execute(text(f"SELECT COUNT(*) FROM {table_name}")).scalar()
+                        from app.services.validation_engine import _qt
+                        res = db.execute(text(f"SELECT COUNT(*) FROM {_qt(str(table_name), 'postgresql')}")).scalar()
                         rows_processed = int(res or 0)
                         log_msg = f"Verified target table [{table_name}] with {rows_processed} committed records."
                     except Exception:

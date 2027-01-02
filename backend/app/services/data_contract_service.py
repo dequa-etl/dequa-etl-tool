@@ -54,14 +54,14 @@ class ContractValidationResult:
 
 class DataContractService:
     """Service for managing versioned data contracts."""
-    
+
     def __init__(self):
         self.schema_registry = get_schema_registry_service()
         self.contract_engine = contract_engine
-    
+
     def _get_db(self) -> Session:
         return SessionLocal()
-    
+
     def create_contract(
         self,
         db: Session,
@@ -96,15 +96,15 @@ class DataContractService:
                 models.DataContract.tenant_id == tenant_id,
                 models.DataContract.dataset_name == dataset_name,
             ).order_by(models.DataContract.version.desc()).first()
-            
+
             if latest:
                 version = latest.version + 1
-        
+
         # Validate contract definition structure
         validation_result = self._validate_contract_definition(contract_definition)
         if not validation_result["is_valid"]:
             return None, {"status": "error", "message": "Invalid contract definition", "errors": validation_result["errors"]}
-        
+
         # If schema is provided, register with schema registry
         schema_registry_entry_id = None
         if "schema" in contract_definition:
@@ -112,7 +112,7 @@ class DataContractService:
             if isinstance(schema_data, dict) and "type" in schema_data:
                 schema_type = SchemaType(schema_data.get("type", "avro"))
                 schema_definition = json.dumps(schema_data.get("definition", {}))
-                
+
                 subject = f"{dataset_name}-value"
                 entry, reg_result = self.schema_registry.register_schema(
                     db=db,
@@ -124,12 +124,12 @@ class DataContractService:
                     description=f"Schema for data contract: {name}",
                     created_by=created_by,
                 )
-                
+
                 if reg_result["status"] == "success":
                     schema_registry_entry_id = entry.id
                 else:
                     return None, reg_result
-        
+
         # Create contract
         contract = models.DataContract(
             tenant_id=tenant_id,
@@ -148,26 +148,26 @@ class DataContractService:
             parent_contract_id=parent_contract_id,
             created_by=created_by,
         )
-        
+
         db.add(contract)
         db.commit()
         db.refresh(contract)
-        
+
         return contract, {"status": "success", "message": "Contract created", "data": {
             "id": contract.id,
             "name": contract.name,
             "version": contract.version,
             "status": contract.status,
         }}
-    
+
     def _validate_contract_definition(self, contract_definition: Dict[str, Any]) -> Dict[str, Any]:
         """Validate contract definition structure."""
         errors = []
-        
+
         # Required fields
         if "schema" not in contract_definition:
             errors.append("Contract must have a 'schema' field")
-        
+
         if "schema" in contract_definition:
             schema = contract_definition["schema"]
             if isinstance(schema, list):
@@ -182,52 +182,52 @@ class DataContractService:
                     errors.append("Schema type must be one of: avro, json_schema, protobuf")
             else:
                 errors.append("Schema must be an object or a list of column definitions")
-        
+
         return {"is_valid": len(errors) == 0, "errors": errors}
-    
+
     def activate_contract(self, db: Session, contract_id: int, activated_by: str) -> Dict[str, Any]:
         """Activate a draft contract."""
         contract = db.query(models.DataContract).filter(
             models.DataContract.id == contract_id,
         ).first()
-        
+
         if not contract:
             return {"status": "error", "message": "Contract not found"}
-        
+
         if contract.status != ContractStatus.DRAFT.value:
             return {"status": "error", "message": f"Contract is not in draft status (current: {contract.status})"}
-        
+
         # Validate against live schema if connection info available
         if "connection_id" in contract.contract_definition and "table_name" in contract.contract_definition:
             validation = self.validate_against_database(db, contract_id)
             if not validation.is_valid and contract.breaking_change_policy == BreakingChangePolicy.BLOCK.value:
                 return {"status": "error", "message": "Contract validation failed against live database", "violations": validation.violations}
-        
+
         contract.status = ContractStatus.ACTIVE.value
         contract.activated_at = datetime.utcnow()
         db.commit()
-        
+
         return {"status": "success", "message": "Contract activated"}
-    
+
     def deprecate_contract(self, db: Session, contract_id: int, reason: str) -> Dict[str, Any]:
         """Deprecate an active contract."""
         contract = db.query(models.DataContract).filter(
             models.DataContract.id == contract_id,
         ).first()
-        
+
         if not contract:
             return {"status": "error", "message": "Contract not found"}
-        
+
         if contract.status != ContractStatus.ACTIVE.value:
             return {"status": "error", "message": f"Only active contracts can be deprecated (current: {contract.status})"}
-        
+
         contract.status = ContractStatus.DEPRECATED.value
         contract.deprecated_at = datetime.utcnow()
         contract.changelog = (contract.changelog or "") + f"\n[{datetime.utcnow().isoformat()}] DEPRECATED: {reason}"
         db.commit()
-        
+
         return {"status": "success", "message": "Contract deprecated"}
-    
+
     def create_new_version(
         self,
         db: Session,
@@ -240,10 +240,10 @@ class DataContractService:
         parent = db.query(models.DataContract).filter(
             models.DataContract.id == contract_id,
         ).first()
-        
+
         if not parent:
             return None, {"status": "error", "message": "Parent contract not found"}
-        
+
         # Check breaking change policy
         if parent.breaking_change_policy == BreakingChangePolicy.BLOCK.value:
             # Validate compatibility with previous version
@@ -254,7 +254,7 @@ class DataContractService:
                     "message": "Breaking changes detected and policy is BLOCK",
                     "violations": compat_result["violations"],
                 }
-        
+
         return self.create_contract(
             db=db,
             tenant_id=parent.tenant_id,
@@ -270,7 +270,7 @@ class DataContractService:
             parent_contract_id=parent.id,
             created_by=created_by,
         )
-    
+
     def _check_contract_compatibility(
         self,
         existing_contract: models.DataContract,
@@ -278,34 +278,34 @@ class DataContractService:
     ) -> Dict[str, Any]:
         """Check if new contract definition is compatible with existing."""
         violations = []
-        
+
         existing_schema = existing_contract.contract_definition.get("schema", {})
         new_schema = new_definition.get("schema", {})
-        
+
         if existing_schema.get("type") != new_schema.get("type"):
             violations.append({
                 "type": "SCHEMA_TYPE_CHANGED",
                 "message": f"Schema type changed from {existing_schema.get('type')} to {new_schema.get('type')}",
             })
             return {"is_compatible": False, "violations": violations}
-        
+
         # Use schema registry compatibility check
         schema_type = SchemaType(existing_schema.get("type", "avro"))
         existing_def = json.dumps(existing_schema.get("definition", {}))
         new_def = json.dumps(new_schema.get("definition", {}))
-        
+
         compat_result = self.schema_registry.check_compatibility(
             schema_type=schema_type,
             new_schema=new_def,
             existing_schema=existing_def,
             compatibility_level=CompatibilityLevel.BACKWARD,
         )
-        
+
         return {
             "is_compatible": compat_result.is_compatible,
             "violations": compat_result.violations,
         }
-    
+
     def validate_against_database(
         self,
         db: Session,
@@ -317,7 +317,7 @@ class DataContractService:
         contract = db.query(models.DataContract).filter(
             models.DataContract.id == contract_id,
         ).first()
-        
+
         if not contract:
             return ContractValidationResult(
                 is_valid=False,
@@ -327,11 +327,11 @@ class DataContractService:
                 warnings=[],
                 quality_score=0.0,
             )
-        
+
         # Get connection and table from contract or parameters
         conn_id = connection_id or contract.contract_definition.get("connection_id")
         tbl_name = table_name or contract.contract_definition.get("table_name")
-        
+
         if not conn_id or not tbl_name:
             return ContractValidationResult(
                 is_valid=False,
@@ -341,13 +341,13 @@ class DataContractService:
                 warnings=[],
                 quality_score=0.0,
             )
-        
+
         # Fetch actual columns from database
         conn = db.query(models.DataConnection).filter(
             models.DataConnection.id == conn_id,
             models.DataConnection.tenant_id == contract.tenant_id,
         ).first()
-        
+
         if not conn:
             return ContractValidationResult(
                 is_valid=False,
@@ -357,9 +357,9 @@ class DataContractService:
                 warnings=[],
                 quality_score=0.0,
             )
-        
+
         from app.services.schema_extractor import fetch_columns_metadata
-        
+
         try:
             columns_data = fetch_columns_metadata(conn.db_type, conn.connection_details, tbl_name)
             actual_columns = [
@@ -380,7 +380,7 @@ class DataContractService:
                 warnings=[],
                 quality_score=0.0,
             )
-        
+
         # Run contract validation
         contract_data = contract.contract_definition
         result = self.contract_engine.validate_contract(
@@ -388,7 +388,7 @@ class DataContractService:
             actual_columns=actual_columns,
             strict_mode=True,
         )
-        
+
         # Check quality rules
         quality_violations = []
         quality_warnings = []
@@ -396,7 +396,7 @@ class DataContractService:
             quality_result = self._validate_quality_rules(conn, tbl_name, contract.quality_rules)
             quality_violations = quality_result.get("violations", [])
             quality_warnings = quality_result.get("warnings", [])
-        
+
         # Check freshness SLA
         freshness_check = None
         if contract.freshness_sla_hours:
@@ -407,15 +407,15 @@ class DataContractService:
                     "message": freshness_check.get("message", "Data freshness SLA violated"),
                     "details": freshness_check,
                 })
-        
+
         all_violations = result.get("violations", []) + quality_violations
         all_warnings = result.get("warnings", []) + quality_warnings
-        
+
         # Calculate quality score (0-100)
         total_checks = len(actual_columns) + len(contract.quality_rules) + (1 if contract.freshness_sla_hours else 0)
         failed_checks = len(all_violations)
         quality_score = max(0, 100 - (failed_checks / max(1, total_checks) * 100))
-        
+
         return ContractValidationResult(
             is_valid=result["is_valid"] and len(quality_violations) == 0,
             contract_id=contract.id,
@@ -425,7 +425,7 @@ class DataContractService:
             quality_score=quality_score,
             freshness_check=freshness_check,
         )
-    
+
     def _validate_quality_rules(
         self,
         conn: models.DataConnection,
@@ -435,24 +435,27 @@ class DataContractService:
         """Validate data quality rules against live data."""
         violations = []
         warnings = []
-        
+
         from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
         from sqlalchemy import create_engine, text as sa_text
-        
+
         try:
             with ssh_tunnel_context(conn.db_type, conn.connection_details) as local_port:
                 url = get_sqlalchemy_url(conn.db_type, conn.connection_details, local_port)
                 if not url:
                     return {"violations": [{"type": "CONFIG_ERROR", "message": "Unsupported database type"}], "warnings": []}
-                
+
                 engine = create_engine(url)
-                
+
                 for rule in quality_rules:
                     rule_type = rule.get("type")
                     column = rule.get("column")
-                    
+                    from app.services.validation_engine import _q, _qt
+                    quoted_column = _q(str(column), conn.db_type)
+                    quoted_table = _qt(table_name, conn.db_type)
+
                     if rule_type == "not_null":
-                        sql = f'SELECT COUNT(*) FROM "{table_name}" WHERE "{column}" IS NULL'
+                        sql = f'SELECT COUNT(*) FROM {quoted_table} WHERE {quoted_column} IS NULL'
                         with engine.connect() as connection:
                             null_count = connection.execute(sa_text(sql)).scalar()
                         if null_count > 0:
@@ -463,9 +466,9 @@ class DataContractService:
                                 "message": f"Column '{column}' has {null_count} null values",
                                 "count": null_count,
                             })
-                    
+
                     elif rule_type == "unique":
-                        sql = f'SELECT COUNT(*) - COUNT(DISTINCT "{column}") FROM "{table_name}"'
+                        sql = f'SELECT COUNT(*) - COUNT(DISTINCT {quoted_column}) FROM {quoted_table}'
                         with engine.connect() as connection:
                             dup_count = connection.execute(sa_text(sql)).scalar()
                         if dup_count > 0:
@@ -476,19 +479,22 @@ class DataContractService:
                                 "message": f"Column '{column}' has {dup_count} duplicate values",
                                 "count": dup_count,
                             })
-                    
+
                     elif rule_type == "range":
                         min_val = rule.get("min")
                         max_val = rule.get("max")
                         where_clauses = []
                         if min_val is not None:
-                            where_clauses.append(f'"{column}" < {min_val}')
+                            where_clauses.append(f'{quoted_column} < :min_val')
                         if max_val is not None:
-                            where_clauses.append(f'"{column}" > {max_val}')
+                            where_clauses.append(f'{quoted_column} > :max_val')
                         if where_clauses:
-                            sql = f'SELECT COUNT(*) FROM "{table_name}" WHERE {" OR ".join(where_clauses)}'
+                            sql = f'SELECT COUNT(*) FROM {quoted_table} WHERE {" OR ".join(where_clauses)}'
                             with engine.connect() as connection:
-                                out_of_range = connection.execute(sa_text(sql)).scalar()
+                                out_of_range = connection.execute(
+                                    sa_text(sql),
+                                    {"min_val": min_val, "max_val": max_val},
+                                ).scalar()
                             if out_of_range > 0:
                                 violations.append({
                                     "type": "QUALITY_RULE_VIOLATION",
@@ -497,12 +503,12 @@ class DataContractService:
                                     "message": f"Column '{column}' has {out_of_range} values outside range [{min_val}, {max_val}]",
                                     "count": out_of_range,
                                 })
-        
+
         except Exception as e:
             violations.append({"type": "QUALITY_CHECK_ERROR", "message": str(e)})
-        
+
         return {"violations": violations, "warnings": warnings}
-    
+
     def _check_freshness(
         self,
         conn: models.DataConnection,
@@ -512,41 +518,42 @@ class DataContractService:
         """Check data freshness against SLA."""
         from app.services.schema_extractor import ssh_tunnel_context, get_sqlalchemy_url
         from sqlalchemy import create_engine, text as sa_text, inspect
-        
+
         try:
             with ssh_tunnel_context(conn.db_type, conn.connection_details) as local_port:
                 url = get_sqlalchemy_url(conn.db_type, conn.connection_details, local_port)
                 if not url:
                     return None
-                
+
                 engine = create_engine(url)
                 insp = inspect(engine)
-                
+
                 # Find timestamp columns
                 columns = insp.get_columns(table_name)
                 timestamp_cols = [c["name"] for c in columns if "time" in str(c["type"]).lower() or "date" in str(c["type"]).lower()]
-                
+
                 if not timestamp_cols:
                     return {"is_stale": False, "message": "No timestamp column found for freshness check"}
-                
+
                 # Use the most recent timestamp column
                 ts_col = timestamp_cols[0]
-                sql = f'SELECT MAX("{ts_col}") FROM "{table_name}"'
-                
+                from app.services.validation_engine import _q, _qt
+                sql = f'SELECT MAX({_q(str(ts_col), conn.db_type)}) FROM {_qt(table_name, conn.db_type)}'
+
                 with engine.connect() as connection:
                     max_ts = connection.execute(sa_text(sql)).scalar()
-                
+
                 if max_ts is None:
                     return {"is_stale": True, "message": "Table is empty", "last_timestamp": None}
-                
+
                 from datetime import datetime, timezone
                 now = datetime.now(timezone.utc)
                 if hasattr(max_ts, 'tzinfo') and max_ts.tzinfo is None:
                     max_ts = max_ts.replace(tzinfo=timezone.utc)
-                
+
                 hours_diff = (now - max_ts).total_seconds() / 3600
                 is_stale = hours_diff > sla_hours
-                
+
                 return {
                     "is_stale": is_stale,
                     "last_timestamp": max_ts.isoformat(),
@@ -554,17 +561,17 @@ class DataContractService:
                     "sla_hours": sla_hours,
                     "message": f"Data is {hours_diff:.1f} hours old (SLA: {sla_hours}h)" if is_stale else f"Data is fresh ({hours_diff:.1f}h ago)",
                 }
-        
+
         except Exception as e:
             logger.warning(f"Freshness check failed: {e}")
             return None
-    
+
     def get_contract(self, db: Session, contract_id: int) -> Optional[models.DataContract]:
         """Get a contract by ID."""
         return db.query(models.DataContract).filter(
             models.DataContract.id == contract_id,
         ).first()
-    
+
     def get_contract_by_dataset(
         self,
         db: Session,
@@ -577,14 +584,14 @@ class DataContractService:
             models.DataContract.tenant_id == tenant_id,
             models.DataContract.dataset_name == dataset_name,
         )
-        
+
         if version:
             query = query.filter(models.DataContract.version == version)
         else:
             query = query.order_by(models.DataContract.version.desc())
-        
+
         return query.first()
-    
+
     def list_contracts(
         self,
         db: Session,
@@ -596,32 +603,32 @@ class DataContractService:
         query = db.query(models.DataContract).filter(
             models.DataContract.tenant_id == tenant_id,
         )
-        
+
         if status:
             query = query.filter(models.DataContract.status == status.value)
-        
+
         if dataset_name:
             query = query.filter(models.DataContract.dataset_name == dataset_name)
-        
+
         return query.order_by(models.DataContract.dataset_name, models.DataContract.version.desc()).all()
-    
+
     def get_contract_versions(self, db: Session, tenant_id: int, dataset_name: str) -> List[models.DataContract]:
         """Get all versions of a contract for a dataset."""
         return db.query(models.DataContract).filter(
             models.DataContract.tenant_id == tenant_id,
             models.DataContract.dataset_name == dataset_name,
         ).order_by(models.DataContract.version.desc()).all()
-    
+
     def get_active_contracts(self, db: Session, tenant_id: int) -> List[models.DataContract]:
         """Get all active contracts for a tenant."""
         return self.list_contracts(db, tenant_id, status=ContractStatus.ACTIVE)
-    
+
     def export_contract_yaml(self, db: Session, contract_id: int) -> Optional[str]:
         """Export contract as YAML."""
         contract = self.get_contract(db, contract_id)
         if not contract:
             return None
-        
+
         export_data = {
             "name": contract.name,
             "version": contract.version,
@@ -637,7 +644,7 @@ class DataContractService:
             "created_at": contract.created_at.isoformat() if contract.created_at else None,
             "activated_at": contract.activated_at.isoformat() if contract.activated_at else None,
         }
-        
+
         return yaml.dump(export_data, default_flow_style=False, sort_keys=False)
 
 

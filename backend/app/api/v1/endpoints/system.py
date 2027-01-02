@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.database.session import get_db
 from app.core.config import settings
+from app.core.error_handling import public_error_payload
 from app.api import deps
 from app.database import models
 
@@ -52,7 +53,7 @@ async def _ping_ai_provider() -> dict:
     """Probe the active LLM provider's health."""
     provider = settings.LLM_PROVIDER.lower()
     start = time.monotonic()
-    
+
     if provider == "openai":
         if settings.OPENAI_API_KEY == "NA" or not settings.OPENAI_API_KEY:
             return {
@@ -71,8 +72,9 @@ async def _ping_ai_provider() -> dict:
                     "error": None if resp.status_code == 200 else f"HTTP {resp.status_code}: {resp.text}"
                 }
         except Exception as e:
-            return {"status": "unreachable", "latency_ms": None, "error": str(e)}
-            
+            error = public_error_payload(e, log_message="AI provider health check failed")
+            return {"status": "unreachable", "latency_ms": None, "error": error["error"], "correlation_id": error["correlation_id"]}
+
     elif provider == "gemini":
         if settings.GEMINI_API_KEY == "NA" or not settings.GEMINI_API_KEY:
             return {
@@ -91,8 +93,9 @@ async def _ping_ai_provider() -> dict:
                     "error": None if resp.status_code == 200 else f"HTTP {resp.status_code}: {resp.text}"
                 }
         except Exception as e:
-            return {"status": "unreachable", "latency_ms": None, "error": str(e)}
-            
+            error = public_error_payload(e, log_message="Gemini health check failed")
+            return {"status": "unreachable", "latency_ms": None, "error": error["error"], "correlation_id": error["correlation_id"]}
+
     else: # ollama
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
@@ -104,7 +107,8 @@ async def _ping_ai_provider() -> dict:
                     "error": None if resp.status_code < 400 else f"HTTP {resp.status_code}"
                 }
         except Exception as e:
-            return {"status": "unreachable", "latency_ms": None, "error": str(e)}
+            error = public_error_payload(e, log_message="Ollama health check failed")
+            return {"status": "unreachable", "latency_ms": None, "error": error["error"], "correlation_id": error["correlation_id"]}
 
 
 def _ping_database(db: Session) -> dict:
@@ -115,7 +119,8 @@ def _ping_database(db: Session) -> dict:
         latency_ms = round((time.monotonic() - start) * 1000)
         return {"status": "healthy", "latency_ms": latency_ms}
     except Exception as e:
-        return {"status": "unreachable", "latency_ms": None, "error": str(e)}
+        error = public_error_payload(e, log_message="Database health check failed")
+        return {"status": "unreachable", "latency_ms": None, "error": error["error"], "correlation_id": error["correlation_id"]}
 
 
 
@@ -146,10 +151,12 @@ def _probe_apscheduler() -> dict:
             },
         }
     except Exception as exc:
+        error = public_error_payload(exc, log_message="Scheduler health check failed")
         return {
             "status": "unreachable",
             "latency_ms": None,
-            "error": str(exc),
+            "error": error["error"],
+            "correlation_id": error["correlation_id"],
             "metadata": {"engine": "APScheduler 3.x"},
         }
 
@@ -247,11 +254,13 @@ def system_metrics(current_user: models.User = Depends(deps.require_admin)):
             }
         }
     except Exception as e:
+        error = public_error_payload(e, log_message="Failed to collect system metrics")
         return {
             "cpu": {"usage_percent": 0, "core_count": 0},
             "memory": {"usage_percent": 0, "used_gb": 0, "total_gb": 0},
             "disk": {"usage_percent": 0, "used_gb": 0, "total_gb": 0},
-            "error": str(e)
+            "error": error["error"],
+            "correlation_id": error["correlation_id"],
         }
 
 
@@ -332,8 +341,8 @@ def _send_digest_email(summary: dict) -> dict:
         logger.info("Weekly digest sent to %s", to_email)
         return {"status": "sent", "to": to_email, "summary": summary}
     except Exception as e:
-        logger.error("Digest email failed: %s", e)
-        return {"status": "error", "error": str(e), "summary": summary}
+        error = public_error_payload(e, log_message="Digest email failed")
+        return {"status": "error", "error": error["error"], "correlation_id": error["correlation_id"], "summary": summary}
 
 
 @router.get("/logs", summary="Recent application log lines")

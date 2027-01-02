@@ -17,7 +17,7 @@ from .agents import (
 def task_generate_pyspark_script(source_details: dict, target_details: dict, requirements: str, provider: str = None, api_key: str = None, model_name: str = None, custom_url: str = None) -> Task:
     if not HAS_CREWAI:
         raise RuntimeError("crewai not installed - cannot create task")
-    
+
     agent = create_test_generation_agent(provider, api_key, model_name, custom_url)
     return Task(
         description=(
@@ -63,10 +63,14 @@ def task_general_assistant(query: str, context_details: dict, provider: str = No
 
     # Separate the live context block from the actual question for the prompt
     context_block = ""
-    if "[LIVE SYSTEM CONTEXT" in query:
-        ctx_match = _re.search(r'(\[LIVE SYSTEM CONTEXT.*?\[END CONTEXT\])', query, _re.DOTALL)
-        if ctx_match:
-            context_block = f"\nLive workspace context (use ONLY if the question asks about their specific pipelines, jobs, or incidents):\n{ctx_match.group(1)}\n"
+    context_start = "[LIVE SYSTEM CONTEXT"
+    context_end = "[END CONTEXT]"
+    context_start_index = query.find(context_start)
+    if context_start_index >= 0:
+        context_end_index = query.find(context_end, context_start_index + len(context_start))
+        if context_end_index >= 0:
+            context_text = query[context_start_index:context_end_index + len(context_end)]
+            context_block = f"\nLive workspace context (use ONLY if the question asks about their specific pipelines, jobs, or incidents):\n{context_text}\n"
 
     # Build conversation history block if the frontend passed it in context_details
     history_block = ""

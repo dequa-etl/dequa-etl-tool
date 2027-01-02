@@ -74,7 +74,7 @@ export const FirstBootWizard: React.FC<{ onComplete: () => void }> = ({ onComple
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('dequa_token')}`,
+          Authorization: `Bearer ${apiService.getToken()}`,
         },
         body: JSON.stringify({ license_key: licenseKey.trim() }),
       });
