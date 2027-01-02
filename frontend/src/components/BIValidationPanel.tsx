@@ -250,7 +250,7 @@ export default function BIValidationPanel() {
     try {
       const cfgs = await safeGetConfigs();
       setSavedConfigs(cfgs || []);
-    } catch {
+    } catch (e) {
       console.error('Failed to load BI configs:', e);
     }
   };

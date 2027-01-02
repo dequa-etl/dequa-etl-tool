@@ -41,7 +41,7 @@ export const SyntheticDataStudio: React.FC = () => {
         const data = await res.json();
         setPresets(data.presets || {});
       }
-    } catch {
+    } catch (err) {
       console.error('Error fetching presets:', err);
     }
   }, []);

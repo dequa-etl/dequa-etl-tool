@@ -53,7 +53,7 @@ export const StreamingDLQManager: React.FC = () => {
         const data = await dlqRes.json();
         setDlqMessages(data.messages || []);
       }
-    } catch {
+    } catch (err) {
       console.error('Error fetching streaming metrics:', err);
     } finally {
       setLoading(false);

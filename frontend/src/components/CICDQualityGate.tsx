@@ -59,7 +59,7 @@ export const CICDQualityGate: React.FC = () => {
         const data = await yamlRes.json();
         setYamlSnippet(data.yaml_content || '');
       }
-    } catch {
+    } catch (err) {
       console.error('Error fetching CI/CD gate data:', err);
     } finally {
       setLoading(false);

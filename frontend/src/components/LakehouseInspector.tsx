@@ -66,7 +66,7 @@ export const LakehouseInspector: React.FC = () => {
         const data = await res.json();
         setTables(data.tables || []);
       }
-    } catch {
+    } catch (err) {
       console.error('Error fetching lakehouse tables:', err);
     } finally {
       setLoading(false);
@@ -84,7 +84,7 @@ export const LakehouseInspector: React.FC = () => {
         const data = await res.json();
         setInspection(data);
       }
-    } catch {
+    } catch (err) {
       console.error('Error inspecting table:', err);
     } finally {
       setInspecting(false);

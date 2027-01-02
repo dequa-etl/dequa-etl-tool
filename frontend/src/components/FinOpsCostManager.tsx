@@ -75,7 +75,7 @@ export const FinOpsCostManager: React.FC = () => {
         const data = await res.json();
         setSummary(data);
       }
-    } catch {
+    } catch (err) {
       console.error('Error fetching fleet spend:', err);
     }
   }, []);
@@ -93,7 +93,7 @@ export const FinOpsCostManager: React.FC = () => {
         setQueryLogs(data.expensive_queries || []);
         setRecommendations(data.recommendations || []);
       }
-    } catch {
+    } catch (err) {
       console.error('Error analyzing connection:', err);
     } finally {
       setRefreshing(false);

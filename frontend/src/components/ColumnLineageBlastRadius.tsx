@@ -62,7 +62,7 @@ export const ColumnLineageBlastRadius: React.FC = () => {
         setNodes(data.nodes || []);
         setEdges(data.edges || []);
       }
-    } catch {
+    } catch (err) {
       console.error('Error fetching lineage graph:', err);
     }
   }, []);

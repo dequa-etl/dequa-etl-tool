@@ -1340,7 +1340,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       } else {
         setFormData(prev => ({ ...prev, source_table: '' }));
       }
-    } catch {
+    } catch (e) {
       console.error(e);
     } finally {
       setLoadingSchemas(false);
@@ -1362,7 +1362,7 @@ export const PipelineWizard: React.FC<WizardProps> = ({
       } else {
         setFormData(prev => ({ ...prev, target_table: '' }));
       }
-    } catch {
+    } catch (e) {
       console.error(e);
     } finally {
       setLoadingSchemas(false);

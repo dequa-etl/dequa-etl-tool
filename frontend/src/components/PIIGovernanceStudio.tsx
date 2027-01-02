@@ -63,7 +63,7 @@ export const PIIGovernanceStudio: React.FC = () => {
         const data = await res.json();
         setInventory(data);
       }
-    } catch {
+    } catch (err) {
       console.error('Error fetching PII inventory:', err);
     } finally {
       setLoading(false);

@@ -1229,7 +1229,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     if (saved) {
       try {
         return JSON.parse(saved);
-      } catch {
+      } catch (e) {
         console.error('Failed to parse saved chat messages: ', e);
       }
     }
@@ -2099,7 +2099,7 @@ export const AIChatPlayground: React.FC<AIChatPlaygroundProps> = ({ currentUser,
     if (saved) {
       try {
         setSessions(JSON.parse(saved));
-      } catch {
+      } catch (e) {
         console.error('Failed to parse saved sessions: ', e);
       }
     }
