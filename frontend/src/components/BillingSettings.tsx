@@ -9,7 +9,7 @@ import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 const BASE_API_URL = `${apiOrigin}/api/v1`;
 
 function getAuthHeaders(headers: Record<string, string> = {}): Record<string, string> {
-  const token = localStorage.getItem('dequa_token');
+  const token = apiService.getToken();
   const authHeaders: Record<string, string> = { ...headers };
   if (token) {
     authHeaders['Authorization'] = `Bearer ${token}`;

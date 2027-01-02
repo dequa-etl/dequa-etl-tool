@@ -156,7 +156,7 @@ export const FinOpsCostManager: React.FC = () => {
         setShowBudgetModal(false);
         toast.success('Budget quota updated successfully');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to update budget');
     }
   };

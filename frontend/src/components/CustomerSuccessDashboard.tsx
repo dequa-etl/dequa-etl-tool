@@ -5,7 +5,7 @@ import {
   Search, X, Star,
   Zap, BarChart3, AlertCircle, Layers
 } from 'lucide-react';
-import { apiOrigin } from '../services/api';
+import { apiOrigin, apiService } from '../services/api';
 import { toast } from '../utils/toast';
 import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
@@ -95,7 +95,7 @@ export const CustomerSuccessDashboard: React.FC = () => {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
       const params = new URLSearchParams();
@@ -130,7 +130,7 @@ export const CustomerSuccessDashboard: React.FC = () => {
   const handleRecalculate = async (accountId: number) => {
     setRecalculatingId(accountId);
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const res = await fetch(`${apiOrigin}/api/v1/customer-success/accounts/${accountId}/recalculate`, {
         method: 'POST',
         headers: {
@@ -159,7 +159,7 @@ export const CustomerSuccessDashboard: React.FC = () => {
     if (!interventionModalAccount) return;
 
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const res = await fetch(`${apiOrigin}/api/v1/customer-success/accounts/${interventionModalAccount.id}/log-intervention`, {
         method: 'POST',
         headers: {
@@ -190,7 +190,7 @@ export const CustomerSuccessDashboard: React.FC = () => {
   // Seed Cohort Telemetry
   const handleSeedTelemetry = async () => {
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const res = await fetch(`${apiOrigin}/api/v1/customer-success/seed-telemetry`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {}

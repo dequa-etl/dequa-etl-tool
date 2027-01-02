@@ -3,6 +3,12 @@ import { usePersistedState } from '../hooks/usePersistedState';
 import { createPortal } from 'react-dom';
 import { ShieldCheck, UserPlus, Trash2, Loader2, Search, X, Check, Edit3, Mail, Copy, Globe, Monitor, Key, AlertTriangle, Calendar, Activity, LayoutGrid, List, Users, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, HelpCircle } from 'lucide-react';
 import { apiService } from '../services/api';
+
+const generateSecureToken = (byteLength: number): string => {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+};
 import { ConfirmModal } from './ConfirmModal';
 import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
@@ -458,11 +464,11 @@ export const UserManagement: React.FC = () => {
         loadUsers();
       } else {
         if (provisionMode === 'invite') {
-          const setupToken = `dequa_inv_${Math.random().toString(36).substring(2, 8)}${Math.random().toString(36).substring(2, 8)}`;
+          const setupToken = `dequa_inv_${generateSecureToken(12)}`;
           const inviteUrl = `http://dequa-etl.io/setup-account?token=${setupToken}`;
           await apiService.createUser({
             email: newEmail,
-            password: `INVITE_TEMP_PWD_${setupToken}`,
+            password: `INVITE_TEMP_PWD_${generateSecureToken(16)}`,
             role: newRole,
             is_active: false,
             tenant_id: currentUser?.tenant_id ?? 1
@@ -1561,7 +1567,7 @@ export const UserManagement: React.FC = () => {
       {selectedUserForPerms && createPortal(
         <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[80] flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
-            
+
             {/* Header */}
             <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-3">

@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Key, ShieldCheck, AlertTriangle, CheckCircle, Loader2, Award, Users, Calendar } from 'lucide-react';
-import { apiOrigin } from '../services/api';
+import { apiOrigin, apiService } from '../services/api';
 import { StandardKPIGrid, StandardMetricsCard } from './ui';
 
 const _apiOrigin = apiOrigin;
 const BASE_API_URL = `${_apiOrigin}/api/v1`;
 
 function getAuthHeaders(headers: Record<string, string> = {}): Record<string, string> {
-  const token = localStorage.getItem('dequa_token');
+  const token = apiService.getToken();
   const authHeaders: Record<string, string> = { ...headers };
   if (token) {
     authHeaders['Authorization'] = `Bearer ${token}`;

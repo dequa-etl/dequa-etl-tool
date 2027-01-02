@@ -4,7 +4,7 @@ import {
   TrendingUp, Star, Plus, RefreshCw, BookOpen,
   Search, X, Sparkles, Database
 } from 'lucide-react';
-import { apiOrigin } from '../services/api';
+import { apiOrigin, apiService } from '../services/api';
 import { toast } from '../utils/toast';
 import { StandardKPIGrid, StandardMetricsCard, StandardTable } from './ui';
 
@@ -76,7 +76,7 @@ export const PilotManagementDashboard: React.FC = () => {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
       // 1. Fetch Pilot list
@@ -112,7 +112,7 @@ export const PilotManagementDashboard: React.FC = () => {
   // Toggle milestone handler
   const handleToggleMilestone = async (pilotId: number, field: string, currentValue: boolean) => {
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {})
@@ -142,7 +142,7 @@ export const PilotManagementDashboard: React.FC = () => {
   // Update status handler
   const handleUpdateStatus = async (pilotId: number, newStatus: string) => {
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {})
@@ -168,7 +168,7 @@ export const PilotManagementDashboard: React.FC = () => {
   const handleCreatePilot = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const token = localStorage.getItem('dequa_token');
+      const token = apiService.getToken();
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {})

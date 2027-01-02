@@ -2,12 +2,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Ticket, Plus, Pencil, Trash2, Loader2, AlertTriangle, CheckCircle,
   Copy, Zap, RefreshCw, X, PlugZap} from 'lucide-react';
-import { apiOrigin } from '../services/api';
+import { apiOrigin, apiService } from '../services/api';
 
 const BASE_API_URL = `${apiOrigin}/api/v1`;
 
 function getAuthHeaders(headers: Record<string, string> = {}): Record<string, string> {
-  const token = localStorage.getItem('dequa_token');
+  const token = apiService.getToken();
   const authHeaders: Record<string, string> = { ...headers };
   if (token) {
     authHeaders['Authorization'] = `Bearer ${token}`;

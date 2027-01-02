@@ -21,6 +21,41 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _validate_table_name(table_name: str) -> str:
+    """
+    Allow only simple identifiers: table or schema.table.
+    Reject query-like input and any characters outside [A-Za-z0-9_].
+    """
+    if not isinstance(table_name, str):
+        raise ValueError("Invalid table name")
+
+    value = table_name.strip()
+    if not value:
+        raise ValueError("Invalid table name")
+
+    parts = value.split(".")
+    if len(parts) not in (1, 2):
+        raise ValueError("Invalid table name")
+
+    for part in parts:
+        if not _SAFE_IDENTIFIER_RE.match(part):
+            raise ValueError("Invalid table name")
+
+    return value
+
+def _reflected_table(table_name: str, engine) -> Any:
+    """Reflect a validated identifier so SQLAlchemy quotes and binds it safely."""
+    from sqlalchemy import MetaData, Table
+
+    parts = table_name.split(".")
+    if len(parts) == 2:
+        schema, name = parts
+        return Table(name, MetaData(), schema=schema, autoload_with=engine)
+    return Table(parts[0], MetaData(), autoload_with=engine)
+
 SEMANTIC_PATTERNS = [
     ("email", re.compile(r"^[\w.+-]+@[\w-]+\.[\w.-]+$")),
     ("url", re.compile(r"^https?://", re.IGNORECASE)),
@@ -41,6 +76,7 @@ PII_COLUMN_HINTS = re.compile(
 
 def _load_sample_df(conn_model, table_name: str, limit: int = 5000) -> pd.DataFrame:
     """Load up to `limit` rows from any supported connection type into pandas."""
+    table_name = _validate_table_name(table_name)
     db_type = (conn_model.db_type or "").lower()
 
     if db_type == "api":
@@ -58,35 +94,39 @@ def _load_sample_df(conn_model, table_name: str, limit: int = 5000) -> pd.DataFr
         from app.services.validation_engine import _DuckDBFileEngine
         engine = _DuckDBFileEngine(conn_model.connection_details)
         with engine.connect() as conn:
-            return conn.execute(f'SELECT * FROM "{table_name}" LIMIT {int(limit)}').df()
+            from app.services.validation_engine import _qt
+            return conn.execute(f'SELECT * FROM {_qt(table_name, "file")} LIMIT ?', [int(limit)]).df()
 
-    from app.services.validation_engine import _engine_ctx, _qt
-    from sqlalchemy import text
+    from app.services.validation_engine import _engine_ctx
+    from sqlalchemy import select
     with _engine_ctx(conn_model) as engine:
-        sql = f"SELECT * FROM {_qt(table_name, db_type)}"
+        table = _reflected_table(table_name, engine)
         # LIMIT is not universal (MSSQL/Synapse use TOP) — let pandas chunk instead
         with engine.connect() as conn:
-            it = pd.read_sql(text(sql), conn, chunksize=int(limit))
+            it = pd.read_sql(select(table).limit(int(limit)), conn, chunksize=int(limit))
             for chunk in it:
                 return chunk
     return pd.DataFrame()
 
 
 def _count_rows(conn_model, table_name: str) -> Optional[int]:
+    table_name = _validate_table_name(table_name)
     db_type = (conn_model.db_type or "").lower()
     try:
         if db_type == "file":
             from app.services.validation_engine import _DuckDBFileEngine
             engine = _DuckDBFileEngine(conn_model.connection_details)
             with engine.connect() as conn:
-                return int(conn.execute(f'SELECT COUNT(1) FROM "{table_name}"').fetchone()[0])
+                from app.services.validation_engine import _qt
+                return int(conn.execute(f'SELECT COUNT(1) FROM {_qt(table_name, "file")}').fetchone()[0])
         if db_type == "api":
             return None
-        from app.services.validation_engine import _engine_ctx, _qt
-        from sqlalchemy import text
+        from app.services.validation_engine import _engine_ctx
+        from sqlalchemy import func, select
         with _engine_ctx(conn_model) as engine:
             with engine.connect() as conn:
-                row = conn.execute(text(f"SELECT COUNT(1) FROM {_qt(table_name, db_type)}")).fetchone()
+                table = _reflected_table(table_name, engine)
+                row = conn.execute(select(func.count()).select_from(table)).fetchone()
                 return int(row[0]) if row else None
     except Exception:
         return None
@@ -114,6 +154,7 @@ def _infer_semantic_type(col_name: str, values: List[str]) -> Optional[str]:
 
 def profile_table(conn_model, table_name: str, sample_limit: int = 5000) -> Dict[str, Any]:
     """AT1: Build a column-by-column statistical profile of a table."""
+    table_name = _validate_table_name(table_name)
     df = _load_sample_df(conn_model, table_name, sample_limit)
     total_rows = _count_rows(conn_model, table_name)
     sampled = len(df)

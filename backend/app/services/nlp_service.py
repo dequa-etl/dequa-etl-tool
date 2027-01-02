@@ -45,7 +45,7 @@ def extract_potential_columns(text: str) -> List[str]:
 
 def extract_tables_from_prompt(prompt: str, connections: List[models.DataConnection]) -> Tuple[Optional[str], Optional[str], Optional[int], Optional[int]]:
     prompt_lower = prompt.lower()
-    
+
     # 1. Try to fetch all known tables from the actual connections
     known_tables = []
     for conn in connections:
@@ -55,13 +55,13 @@ def extract_tables_from_prompt(prompt: str, connections: List[models.DataConnect
                 known_tables.append((t, conn.id))
         except Exception as exc:
             print(f"[NLP] Failed to fetch tables from connection {conn.id}: {exc}")
-            
+
     # Search for known tables in prompt (case-insensitive)
     matched = []
     for t, conn_id in known_tables:
         if re.search(r'\b' + re.escape(t) + r'\b', prompt, re.IGNORECASE):
             matched.append((t, conn_id))
-            
+
     # Deduplicate while preserving order of matching in prompt
     matched_ordered = []
     seen = set()
@@ -71,12 +71,12 @@ def extract_tables_from_prompt(prompt: str, connections: List[models.DataConnect
             matched_ordered.append((pos, t, conn_id))
             seen.add(t)
     matched_ordered.sort(key=lambda x: x[0])
-    
+
     if len(matched_ordered) >= 2:
         return matched_ordered[0][1], matched_ordered[1][1], matched_ordered[0][2], matched_ordered[1][2]
     elif len(matched_ordered) == 1:
         return matched_ordered[0][1], matched_ordered[0][1], matched_ordered[0][2], matched_ordered[0][2]
-        
+
     # 2. Heuristics fallback if no known tables matched
     table_match = re.search(r'\btables?\b\s+([a-zA-Z0-9_-]+)(?:\s+(?:and|&)\s+([a-zA-Z0-9_-]+))?', prompt, re.IGNORECASE)
     if table_match:
@@ -86,7 +86,7 @@ def extract_tables_from_prompt(prompt: str, connections: List[models.DataConnect
             return t1, t2, None, None
         elif t1:
             return t1, t1, None, None
-            
+
     # Alternative heuristic: find words containing underscores or uppercase or word length > 4
     exclude_words = {"sqlite", "postgres", "postgresql", "oracle", "snowflake", "mysql", "databricks", "dbt", "table", "tables", "pipeline", "validation"}
     words = [clean_token(w) for w in prompt.split()]
@@ -99,9 +99,9 @@ def extract_tables_from_prompt(prompt: str, connections: List[models.DataConnect
         if "_" in w or len(w) > 4:
             if w not in candidates:
                 candidates.append(w)
-                
+
     table_candidates = [c for c in candidates if c not in {"id", "amount", "date", "status", "email", "customer_id"}]
-    
+
     final_candidates = []
     for c in table_candidates:
         orig_match = re.search(r'\b' + re.escape(c) + r'\b', prompt, re.IGNORECASE)
@@ -109,12 +109,12 @@ def extract_tables_from_prompt(prompt: str, connections: List[models.DataConnect
             final_candidates.append(orig_match.group(0))
         else:
             final_candidates.append(c)
-            
+
     if len(final_candidates) >= 2:
         return final_candidates[0], final_candidates[1], None, None
     elif len(final_candidates) == 1:
         return final_candidates[0], final_candidates[0], None, None
-        
+
     return "BRONZE_SALES", "GOLD_SALES_AGG", None, None
 
 _ENGINE_WORDS = {
@@ -166,10 +166,10 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
     """
     from app.services.schema_extractor import fetch_columns_with_types
     prompt_lower = prompt.lower()
-    
+
     # 1. Parse @db.table, @db.schema.table, or @db
     at_matches = extract_at_references(prompt)
-    
+
     specified_db = None
     specified_table = None
     target_db = None
@@ -180,7 +180,7 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
     if len(at_matches) > 1:
         target_db = at_matches[1][0]
         target_table = at_matches[1][1] if at_matches[1][1] else None
-        
+
     if not specified_table:
         tbl_match = re.search(r"(?:table\s+|audit\s+on\s+)([\w\-]+(?:\.[\w\-]+)*)", prompt, re.IGNORECASE)
         if tbl_match and tbl_match.group(1).lower() not in {"the", "a", "single", "audit"}:
@@ -188,15 +188,82 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
 
     # Natural-language "from <db> to <db>" / "source ... target ..." cross-connection phrasing
     if not specified_db or not target_db:
-        from_to = re.search(
-            r"\b(?:from|source)\s+(?:the\s+)?([\w ._\-]+?)\s+(?:to|target)\s+(?:the\s+)?([\w ._\-]+?)(?=\s+(?:for|with|on|using|where|,|\.)|$)",
-            prompt, re.IGNORECASE
-        )
-        if from_to:
+        prompt_limited = prompt[:2000]
+        prompt_lower_limited = prompt_limited.lower()
+        explicit_from_to = None
+        from_index = prompt_lower_limited.find(" from ")
+        if from_index >= 0:
+            from_after = prompt_limited[from_index + len(" from "):]
+            to_index = from_after.lower().find(" to ")
+            if to_index >= 0:
+                explicit_from_to = (
+                    from_after[:to_index].strip(),
+                    from_after[to_index + len(" to "):].strip(),
+                )
+        explicit_source_target = None
+        if explicit_from_to is None:
+            source_index = prompt_lower_limited.find(" source ")
+            if source_index >= 0:
+                source_after = prompt_limited[source_index + len(" source "):]
+                target_index = source_after.lower().find(" target ")
+                if target_index >= 0:
+                    explicit_source_target = (
+                        source_after[:target_index].strip(),
+                        source_after[target_index + len(" target "):].strip(),
+                    )
+        if explicit_from_to:
             if not specified_db:
-                specified_db = from_to.group(1)
+                specified_db = explicit_from_to[0]
             if not target_db:
-                target_db = from_to.group(2)
+                target_db = explicit_from_to[1]
+        elif explicit_source_target:
+            if not specified_db:
+                specified_db = explicit_source_target[0]
+            if not target_db:
+                target_db = explicit_source_target[1]
+        for stop_word in (" for ", " with ", " on ", " using ", " where ", ",", "."):
+            if specified_db:
+                stop_index = specified_db.lower().find(stop_word)
+                if stop_index >= 0:
+                    specified_db = specified_db[:stop_index].strip()
+            if target_db:
+                stop_index = target_db.lower().find(stop_word)
+                if stop_index >= 0:
+                    target_db = target_db[:stop_index].strip()
+
+        prompt_lower_for_refs = prompt_lower
+        source_marker = prompt_lower_for_refs.find("source ")
+        if source_marker < 0 or (source_marker > 0 and prompt_lower_for_refs[source_marker - 1].isalnum()):
+            source_marker = prompt_lower_for_refs.find("from ")
+        if source_marker > 0 and prompt_lower_for_refs[source_marker - 1] not in " \t":
+            source_marker = -1
+        if source_marker >= 0:
+            remainder = prompt[source_marker:].strip()
+            if remainder.lower().startswith(("source ", "from ")):
+                remainder = remainder.split(" ", 1)[1].strip()
+            if remainder.lower().startswith("the "):
+                remainder = remainder[4:].strip()
+            separator = -1
+            separator_label = ""
+            for candidate in (" to ", " target "):
+                candidate_index = remainder.lower().find(candidate)
+                if candidate_index >= 0 and (separator < 0 or candidate_index < separator):
+                    separator = candidate_index
+                    separator_label = candidate
+            if separator >= 0 and not (specified_db and target_db):
+                source_ref = remainder[:separator].strip()
+                target_remainder = remainder[separator + len(separator_label):].strip()
+                if target_remainder.lower().startswith("the "):
+                    target_remainder = target_remainder[4:].strip()
+                target_ref = target_remainder
+                for stop_word in (" for ", " with ", " on ", " using ", " where ", ",", "."):
+                    stop_index = target_ref.lower().find(stop_word)
+                    if stop_index >= 0:
+                        target_ref = target_ref[:stop_index]
+                if not specified_db:
+                    specified_db = source_ref
+                if not target_db:
+                    target_db = target_ref.strip()
 
     # "table A and B" phrasing -> second table is the comparison target
     if not target_table:
@@ -231,14 +298,14 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
             "error": "No database connections available. Please connect a database first.",
             "available_connections": []
         }
-            
+
     # Match Table in Connection
     conn_tables = []
     try:
         conn_tables = fetch_tables(matched_conn.db_type, matched_conn.connection_details)
     except Exception as e:
         return {"is_valid": False, "error": f"Failed to connect to '{matched_conn.name}': {e}"}
-        
+
     resolved_table = None
     if specified_table:
         s_tbl = specified_table.strip(' "\'').lower()
@@ -277,7 +344,7 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
             if candidates:
                 raw_cands = [c for c in candidates if 'raw_' in c]
                 resolved_table = raw_cands[0] if raw_cands else candidates[0]
-                
+
         if not resolved_table:
             return {
                 "is_valid": False,
@@ -286,7 +353,7 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
             }
     else:
         resolved_table = conn_tables[0] if conn_tables else "raw_orders"
-        
+
     # Fetch Real Columns
     cols_meta = []
     try:
@@ -294,7 +361,7 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
     except Exception as exc:
         logger.warning(f"Could not fetch columns for {resolved_table}: {exc}")
     real_cols_map = {c['name'].lower(): c['name'] for c in cols_meta}
-    
+
     # Validate Primary Keys
     key_columns = []
     pk_match = re.search(r"(?:primary\s+keys?|composite\s+keys?|join\s+keys?|keys?)\s*(?:as|is|are|:)?\s*([#a-zA-Z0-9_,\s]+)", prompt, re.IGNORECASE)
@@ -310,7 +377,7 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
                         "available_columns": list(real_cols_map.values())
                     }
                 key_columns.append(real_cols_map.get(p_clean, p_clean))
-                
+
     if not key_columns:
         pk_candidate = [c['name'] for c in cols_meta if c['name'].lower().endswith('_id') or c['name'].lower() == 'id']
         key_columns = [pk_candidate[0]] if pk_candidate else ([cols_meta[0]['name']] if cols_meta else ['id'])
@@ -328,16 +395,30 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
         j_col = real_cols_map.get(j_clean, j_clean)
         if j_col not in key_columns:
             key_columns.append(j_col)
-        
+
     # Parse Quality Rules
     validation_rules = []
-    
+
     # 1. Uniqueness on PK
     for k in key_columns:
         validation_rules.append({"column": k, "rule": "unique", "value": ""})
-        
+
     # 2. Not Null (e.g. Ensure #customer_id is not null)
-    not_null_matches = re.findall(r"#?([a-zA-Z0-9_]+)\s+is\s+not\s+null", prompt, re.IGNORECASE)
+    not_null_matches = []
+    not_null_needle = "is not null"
+    search_index = 0
+    while True:
+        match_index = prompt_lower.find(not_null_needle, search_index)
+        if match_index < 0:
+            break
+        column_end = match_index
+        column_start = column_end
+        while column_start > 0 and (prompt[column_start - 1].isalnum() or prompt[column_start - 1] in "_#"):
+            column_start -= 1
+        column = prompt[column_start:column_end].strip().lstrip("#")
+        if column:
+            not_null_matches.append(column)
+        search_index = match_index + len(not_null_needle)
     for col in not_null_matches:
         c_clean = col.strip().lstrip('#').lower()
         if real_cols_map and c_clean not in real_cols_map:
@@ -349,9 +430,27 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
         col_actual = real_cols_map.get(c_clean, c_clean)
         if not any(r.get("column") == col_actual and r.get("rule") == "not_null" for r in validation_rules):
             validation_rules.append({"column": col_actual, "rule": "not_null", "value": ""})
-            
+
     # 3. Min Value (e.g. #total_amount has min 0)
-    min_matches = re.findall(r"#?([a-zA-Z0-9_]+)\s+has\s+min\s+([0-9.]+)", prompt, re.IGNORECASE)
+    min_matches = []
+    min_needle = " has min "
+    search_index = 0
+    while True:
+        match_index = prompt_lower.find(min_needle, search_index)
+        if match_index < 0:
+            break
+        column_start = match_index
+        while column_start > 0 and (prompt[column_start - 1].isalnum() or prompt[column_start - 1] in "_#"):
+            column_start -= 1
+        value_start = match_index + len(min_needle)
+        value_end = value_start
+        while value_end < len(prompt) and (prompt[value_end].isdigit() or prompt[value_end] == "."):
+            value_end += 1
+        column = prompt[column_start:match_index].strip().lstrip("#")
+        min_value = prompt[value_start:value_end]
+        if column and min_value:
+            min_matches.append((column, min_value))
+        search_index = value_end if value_end > match_index else match_index + len(min_needle)
     for col, min_val in min_matches:
         c_clean = col.strip().lstrip('#').lower()
         if real_cols_map and c_clean not in real_cols_map:
@@ -362,15 +461,24 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
             }
         col_actual = real_cols_map.get(c_clean, c_clean)
         validation_rules.append({"column": col_actual, "rule": "min_value", "value": min_val})
-        
+
     # 4. Freshness (e.g. freshness within 2h)
-    fresh_match = re.search(r"freshness\s+(?:within|<=|<)?\s*([0-9]+[mhd])", prompt, re.IGNORECASE)
-    if fresh_match:
-        f_val = fresh_match.group(1)
+    fresh_value = None
+    freshness_index = prompt_lower.find("freshness")
+    if freshness_index >= 0:
+        value_index = freshness_index + len("freshness")
+        while value_index < len(prompt) and prompt[value_index] in " \t<=within":
+            value_index += 1
+        duration_start = value_index
+        while value_index < len(prompt) and prompt[value_index].isdigit():
+            value_index += 1
+        if value_index > duration_start and value_index < len(prompt) and prompt[value_index].lower() in ("m", "h", "d"):
+            fresh_value = prompt[duration_start:value_index + 1]
+    if fresh_value:
         date_cols = [c['name'] for c in cols_meta if any(t in str(c.get('data_type','')).upper() for t in ('TIME', 'DATE'))]
         if date_cols:
-            validation_rules.append({"column": date_cols[0], "rule": "freshness", "value": f_val})
-            
+            validation_rules.append({"column": date_cols[0], "rule": "freshness", "value": fresh_value})
+
     # Extract Scheduling (Strictly manual unless explicitly mentioned)
     is_scheduled = False
     schedule_interval = None
@@ -486,9 +594,29 @@ def run_rule_based_nlp(prompt: str, connections: List[models.DataConnection]) ->
     is_incremental = any(k in prompt_lower for k in ("incremental", "delta", "cdc", "watermark"))
     watermark_column = None
     if is_incremental:
-        wm_match = re.search(r"watermark\s+(?:column\s+|on\s+|:)?\s*([a-zA-Z0-9_]+)", prompt, re.IGNORECASE)
-        if wm_match and real_cols_map and wm_match.group(1).lower() in real_cols_map:
-            watermark_column = real_cols_map[wm_match.group(1).lower()]
+        watermark_column_name = None
+        watermark_index = prompt_lower.find("watermark")
+        if watermark_index >= 0:
+            column_index = watermark_index + len("watermark")
+            while column_index < len(prompt):
+                while column_index < len(prompt) and prompt[column_index].isspace():
+                    column_index += 1
+                if prompt_lower.startswith("column ", column_index):
+                    column_index += len("column ")
+                    continue
+                if prompt_lower.startswith("on ", column_index):
+                    column_index += len("on ")
+                    continue
+                if prompt[column_index] == ":":
+                    column_index += 1
+                    continue
+                break
+            column_end = column_index
+            while column_end < len(prompt) and (prompt[column_end].isalnum() or prompt[column_end] == "_"):
+                column_end += 1
+            watermark_column_name = prompt[column_index:column_end]
+        if watermark_column_name and real_cols_map and watermark_column_name.lower() in real_cols_map:
+            watermark_column = real_cols_map[watermark_column_name.lower()]
         else:
             date_cols = [c['name'] for c in cols_meta if any(t in str(c.get('data_type', '')).upper() for t in ('TIME', 'DATE'))]
             if date_cols:
@@ -528,21 +656,21 @@ def suggest_pipeline_from_nlp(
         models.DataConnection.tenant_id == tenant_id,
         models.DataConnection.is_deleted == False
     ).all()
-    
+
     rule_suggestion = run_rule_based_nlp(prompt, connections)
     if rule_suggestion.get("is_valid") is False:
         logger.info(f"Schema validation failed in rule_based_nlp: {rule_suggestion.get('error')}")
         return rule_suggestion
-    
+
     # Resolve tenant's active LLM configuration (default or requested)
     llm_provider, api_key, model_name, custom_url = resolve_tenant_llm_config(db, tenant_id, provider)
     if not llm_provider or llm_provider.lower() == "none":
         logger.info("Using local rule-based parsing for NLP Pipeline creation (LLM unconfigured).")
         return rule_suggestion
-        
+
     try:
         logger.info(f"Triggering CrewAI NLP Pipeline Creation (Provider: {llm_provider})...")
-        
+
         conn_metadata = []
         for conn in connections:
             conn_metadata.append({
@@ -550,9 +678,9 @@ def suggest_pipeline_from_nlp(
                 "name": conn.name,
                 "db_type": conn.db_type
             })
-            
+
         model = get_llm(llm_provider, api_key, model_name, custom_url)
-        
+
         nlp_agent = Agent(
             role="ETL Pipeline Architect",
             goal="Translate natural language prompts into structured ETL validation pipeline configuration JSON objects.",
@@ -565,7 +693,7 @@ def suggest_pipeline_from_nlp(
             allow_delegation=False,
             llm=model
         )
-        
+
         nlp_task = Task(
             description=(
                 f"Translate the user's natural language request into a structured pipeline configuration.\n\n"
@@ -603,17 +731,17 @@ def suggest_pipeline_from_nlp(
             expected_output="A raw JSON object matching the requested pipeline configuration format.",
             agent=nlp_agent
         )
-        
+
         crew = Crew(
             agents=[nlp_agent],
             tasks=[nlp_task],
             process=Process.sequential,
             verbose=False
         )
-        
+
         raw_result = crew.kickoff()
         result_str = str(raw_result).strip()
-        
+
         if result_str.startswith("```"):
             lines = result_str.split("\n")
             if lines[0].startswith("```"):
@@ -621,25 +749,25 @@ def suggest_pipeline_from_nlp(
             if lines and lines[-1].startswith("```"):
                 lines = lines[:-1]
             result_str = "\n".join(lines).strip()
-            
+
         llm_suggestion = json.loads(result_str)
-        
+
         if isinstance(llm_suggestion, dict):
             valid_ids = {conn.id for conn in connections}
             src_id = llm_suggestion.get("source_conn_id")
             tgt_id = llm_suggestion.get("target_conn_id")
-            
+
             if src_id not in valid_ids and connections:
                 llm_suggestion["source_conn_id"] = connections[0].id
             if tgt_id not in valid_ids and connections:
                 llm_suggestion["target_conn_id"] = connections[0].id
-                
+
             logger.info("Successfully parsed pipeline suggestions using LLM.")
             return llm_suggestion
-            
+
     except Exception as e:
         logger.warning(f"CrewAI NLP Pipeline Suggestion failed ({e}). Falling back to local rules.", exc_info=True)
-        
+
     return rule_suggestion
 
 
@@ -651,20 +779,20 @@ def diagnose_root_cause(db: Session, job_id: int, provider: Optional[str] = None
     job = db.query(models.ValidationJob).filter(models.ValidationJob.id == job_id).first()
     if not job:
         raise ValueError("Job not found")
-        
+
     pipeline = job.pipeline
     tenant_id = job.tenant_id
-    
+
     anomalies = [r.metric_name + ": " + (r.source_value or "") + " vs " + (r.target_value or "")
                  for r in job.results if r.is_anomaly]
-                 
+
     audit_logs = db.query(models.PipelineAuditLog).filter(
         models.PipelineAuditLog.pipeline_id == pipeline.id
     ).order_by(models.PipelineAuditLog.created_at.desc()).limit(5).all()
     change_history = []
     for log in audit_logs:
         change_history.append(f"[{log.created_at}] Action: {log.action} by {log.changed_by}. Changes: {log.changes}")
-        
+
     lineage_context = []
     if pipeline.parent_pipeline_id:
         parent = db.query(models.Pipeline).filter(models.Pipeline.id == pipeline.parent_pipeline_id).first()
@@ -673,7 +801,7 @@ def diagnose_root_cause(db: Session, job_id: int, provider: Optional[str] = None
     children = db.query(models.Pipeline).filter(models.Pipeline.parent_pipeline_id == pipeline.id).all()
     for child in children:
         lineage_context.append(f"Child Pipeline: {child.name} (ID: {child.id})")
-        
+
     context_prompt = (
         f"Pipeline Name: {pipeline.name}\n"
         f"Source Table: {pipeline.source_table}\n"
@@ -682,7 +810,7 @@ def diagnose_root_cause(db: Session, job_id: int, provider: Optional[str] = None
         f"Recent Changes (Audit Log):\n" + "\n".join(change_history) + "\n"
         f"Validation Anomalies:\n" + "\n".join(f"- {a}" for a in anomalies)
     )
-    
+
     # Resolve tenant's active LLM configuration (default or requested)
     llm_provider, api_key, model_name, custom_url = resolve_tenant_llm_config(db, tenant_id, provider)
     if not llm_provider or llm_provider.lower() == "none":

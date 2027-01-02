@@ -89,7 +89,7 @@ export const ColumnLineageBlastRadius: React.FC = () => {
         setBlastResult(data);
         toast.success(`Blast radius analyzed: ${data.risk_level} Risk`);
       }
-    } catch (err) {
+    } catch {
       toast.error('Simulation failed');
     } finally {
       setLoading(false);

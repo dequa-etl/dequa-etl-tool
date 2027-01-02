@@ -21,6 +21,15 @@ import 'react-resizable/css/styles.css';
 
 const ResponsiveGridLayout = WidthProvider(Responsive);
 
+const escapeHtml = (value: unknown): string =>
+  String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] ?? character);
+
 interface Pipeline {
   id: number;
   name: string;
@@ -1112,8 +1121,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
 
         return `
         <tr>
-          <td style="font-weight: 600;">${p.name}</td>
-          <td><span class="badge ${p.is_scheduled ? 'badge-info' : 'badge-gray'}">${intervalLabel}</span></td>
+          <td style="font-weight: 600;">${escapeHtml(p.name)}</td>
+          <td><span class="badge ${p.is_scheduled ? 'badge-info' : 'badge-gray'}">${escapeHtml(intervalLabel)}</span></td>
           <td style="font-family: monospace;">${p.is_scheduled ? 'Active' : 'Inactive'}</td>
           <td style="font-weight: 700; font-family: 'JetBrains Mono', monospace;">${rate}%</td>
           <td><span class="badge ${badgeClass}">${statusText}</span></td>
@@ -1143,9 +1152,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
           const dateStr = fmtDate(j.started_at);
           return `
                 <tr>
-                  <td style="font-weight: 600; color: #b91c1c;">${pipeName}</td>
+                  <td style="font-weight: 600; color: #b91c1c;">${escapeHtml(pipeName)}</td>
                   <td style="font-family: monospace;">#${j.id}</td>
-                  <td>${dateStr}</td>
+                  <td>${escapeHtml(dateStr)}</td>
                   <td style="font-weight: 700; color: #b91c1c; font-family: 'JetBrains Mono', monospace;">${m.matchPct}%</td>
                   <td style="color: #64748b; font-size: 10px;">Value mismatch or row count discrepancy detected.</td>
                 </tr>
@@ -1368,9 +1377,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
             <div class="report-title">Data Quality Executive Summary</div>
           </div>
           <div class="metadata">
-            <div><strong>Date Generated:</strong> ${todayStr}</div>
-            <div><strong>Environment:</strong> ${environmentLabel || environment}</div>
-            <div><strong>Operator:</strong> ${currentUser?.email || 'System'}</div>
+            <div><strong>Date Generated:</strong> ${escapeHtml(todayStr)}</div>
+            <div><strong>Environment:</strong> ${escapeHtml(environmentLabel || environment)}</div>
+            <div><strong>Operator:</strong> ${escapeHtml(currentUser?.email || 'System')}</div>
           </div>
         </div>
 
@@ -1432,8 +1441,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       </html>
     `;
 
-      printWindow.document.write(htmlContent);
-      printWindow.document.close();
+      const reportUrl = URL.createObjectURL(new Blob([htmlContent], { type: 'text/html' }));
+      printWindow.location.replace(reportUrl);
+      window.setTimeout(() => URL.revokeObjectURL(reportUrl), 60_000);
     } catch (err: any) {
       toast.error('Export failed', err?.message || 'Could not export PDF report.');
     } finally {
@@ -1767,7 +1777,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       const gapPx = strokeWidth + visibleGap;
       const totalGaps = activeFreshnessSegments.length * gapPx;
       const remainingCirc = circ - totalGaps;
-      
+
       let currentOffset = 0;
       freshnessSegments = activeFreshnessSegments.map(seg => {
         const dash = (seg.val / total) * remainingCirc;
@@ -1803,21 +1813,21 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               <svg viewBox="0 0 120 120" className="w-full h-full">
                 <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" className="dark:stroke-slate-800" />
                 {freshnessSegments.map(seg => (
-                  <circle 
-                    key={seg.key} 
-                    cx={CX} 
-                    cy={CY} 
-                    r={R} 
-                    fill="none" 
-                    stroke={seg.color} 
+                  <circle
+                    key={seg.key}
+                    cx={CX}
+                    cy={CY}
+                    r={R}
+                    fill="none"
+                    stroke={seg.color}
                     strokeWidth={seg.isHovered ? 16 : 13}
-                    strokeDasharray={`${seg.dash} ${circ}`} 
+                    strokeDasharray={`${seg.dash} ${circ}`}
                     strokeDashoffset={-seg.offset}
-                    strokeLinecap="round" 
+                    strokeLinecap="round"
                     className="cursor-pointer transition-all duration-300 hover:brightness-110"
                     onMouseEnter={() => setHoveredFreshnessSegment(seg.key)}
                     onMouseLeave={() => setHoveredFreshnessSegment(null)}
-                    style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
+                    style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }}
                   />
                 ))}
               </svg>
@@ -1853,8 +1863,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 { label: 'Late', count: late, color: 'bg-amber-400', key: 'late' as const },
                 { label: 'Critical', count: critical, color: 'bg-red-500', key: 'critical' as const },
               ].map(({ label, count, color, key }) => (
-                <div 
-                  key={label} 
+                <div
+                  key={label}
                   className={`flex items-center justify-between p-1 rounded-lg cursor-pointer transition-all duration-150 ${
                     hoveredFreshnessSegment === key ? 'bg-slate-50 dark:bg-slate-800 scale-[1.02]' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'
                   }`}
@@ -2774,7 +2784,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
       const gapPx = strokeWidth + visibleGap;
       const totalGaps = activeHealthSegments.length * gapPx;
       const remainingCirc = circ - totalGaps;
-      
+
       let currentOffset = 0;
       healthSegments = activeHealthSegments.map(seg => {
         const dash = (seg.val / total) * remainingCirc;
@@ -2810,21 +2820,21 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
               <svg viewBox="0 0 120 120" className="w-full h-full">
                 <circle cx={CX} cy={CY} r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" className="dark:stroke-slate-800" />
                 {healthSegments.map(seg => (
-                  <circle 
-                    key={seg.key} 
-                    cx={CX} 
-                    cy={CY} 
-                    r={R} 
-                    fill="none" 
-                    stroke={seg.color} 
+                  <circle
+                    key={seg.key}
+                    cx={CX}
+                    cy={CY}
+                    r={R}
+                    fill="none"
+                    stroke={seg.color}
                     strokeWidth={seg.isHovered ? 16 : 13}
-                    strokeDasharray={`${seg.dash} ${circ}`} 
+                    strokeDasharray={`${seg.dash} ${circ}`}
                     strokeDashoffset={-seg.offset}
-                    strokeLinecap="round" 
+                    strokeLinecap="round"
                     className="cursor-pointer transition-all duration-300 hover:brightness-110"
                     onMouseEnter={() => setHoveredHealthSegment(seg.key)}
                     onMouseLeave={() => setHoveredHealthSegment(null)}
-                    style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }} 
+                    style={{ transition: 'stroke-dasharray .8s ease, stroke-width .2s ease' }}
                   />
                 ))}
               </svg>
@@ -2860,8 +2870,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onCreatePipelineClick, onV
                 { label: 'Degraded', count: degraded, color: 'bg-amber-400', key: 'degraded' as const },
                 { label: 'Unhealthy', count: unhealthy, color: 'bg-red-500', key: 'unhealthy' as const },
               ].map(({ label, count, color, key }) => (
-                <div 
-                  key={label} 
+                <div
+                  key={label}
                   className={`flex items-center justify-between p-1 rounded-lg cursor-pointer transition-all duration-150 ${
                     hoveredHealthSegment === key ? 'bg-slate-50 dark:bg-slate-800 scale-[1.02]' : 'hover:bg-slate-50/50 dark:hover:bg-slate-800/30'
                   }`}

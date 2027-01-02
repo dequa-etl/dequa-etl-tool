@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.api import deps
 from app.database import models
+from app.core.error_handling import public_error_detail
 from app.services.query_federation_service import query_federation_service
 
 router = APIRouter()
@@ -47,5 +48,12 @@ def execute_federated_query(
     try:
         assert_read_only_sql(req.query_sql)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=400,
+            detail=public_error_detail(
+                exc,
+                message="Invalid federated query: only read-only SELECT, WITH, or EXPLAIN statements are allowed",
+                log_message="Federated query validation failed",
+            ),
+        ) from exc
     return query_federation_service.execute_query(req.query_sql)

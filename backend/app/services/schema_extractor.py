@@ -137,7 +137,7 @@ def ssh_tunnel_context(db_type: str, details: dict):
         remote_port = int(details.get('port', default_port))
 
         print(f"Establishing SSH Tunnel to {ssh_host}:{ssh_port} forwarding {remote_host}:{remote_port}...")
-        
+
         kwargs = {}
         if ssh_password:
             kwargs['ssh_password'] = ssh_password
@@ -200,7 +200,7 @@ def get_sqlalchemy_url(db_type: str, details: dict, local_port: int = None) -> s
     password = details_copy.get('password')
     host = details_copy.get('host')
     database = details_copy.get('database')
-    
+
     if db_type_lower == "postgresql":
         return f"postgresql+psycopg2://{username}:{password}@{host}:{details_copy.get('port', 5432)}/{database}"
     elif db_type_lower == "mysql":
@@ -378,7 +378,7 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
     db_type_lower = db_type.lower()
     if db_type_lower in ("sqlite", "dbt"):
         schema = None
-    
+
     if db_type_lower == "file":
         raw_folder = details.get("folder_path") or details.get("database") or "test_files"
         folder = resolve_file_connection_path(raw_folder)
@@ -401,6 +401,7 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
     if db_type_lower == "sftp":
         try:
             import io, paramiko
+            from app.core.ssh import create_verified_ssh_client
             _sftp_exts = ('.csv', '.json', '.xlsx', '.xls')
             in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
             host = details.get("host", "")
@@ -409,8 +410,7 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
             pkey = None
             if details.get("ssh_pkey"):
                 pkey = paramiko.RSAKey.from_private_key(io.StringIO(details["ssh_pkey"]))
-            client = paramiko.SSHClient()
-            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client = create_verified_ssh_client()
             client.connect(hostname=host, port=int(details.get("port", 22)),
                            username=details.get("username", ""),
                            password=details.get("password") or None,
@@ -426,7 +426,7 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
         except Exception as e:
             print(f"Failed to list SFTP files: {e}")
             return []
-            
+
     if db_type_lower == "api":
         # Predefined endpoints for test runs
         return ["users", "posts", "todos", "comments"]
@@ -546,7 +546,7 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
                     all_schemas = inspector.get_schema_names()
                 except Exception:
                     all_schemas = []
-                
+
                 db_type_lower = db_type.lower()
                 if not all_schemas or db_type_lower in ("sqlite", "mysql", "dbt"):
                     res = inspector.get_table_names()
@@ -554,8 +554,8 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
                     res = []
                     system_schemas = {
                         "information_schema", "pg_catalog", "pg_toast", "sys", "dbo_owner",
-                        "performance_schema", "mysql", "db_owner", "db_accessadmin", 
-                        "db_securityadmin", "db_ddladmin", "db_backupoperator", 
+                        "performance_schema", "mysql", "db_owner", "db_accessadmin",
+                        "db_securityadmin", "db_ddladmin", "db_backupoperator",
                         "db_datareader", "db_datawriter", "db_denydatareader", "db_denydatawriter"
                     }
                     for s in all_schemas:
@@ -579,7 +579,7 @@ def fetch_tables(db_type: str, details: dict, schema: str = None):
 
 def fetch_columns(db_type: str, details: dict, table_name: str):
     db_type_lower = db_type.lower()
-    
+
     if db_type_lower == "file":
         raw_folder = details.get("folder_path") or details.get("database") or "test_files"
         folder = resolve_file_connection_path(raw_folder)
@@ -607,6 +607,7 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
     if db_type_lower == "sftp":
         try:
             import io, paramiko, pandas as pd
+            from app.core.ssh import create_verified_ssh_client
             in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
             host = details.get("host", "")
             if in_docker and host in ("localhost", "127.0.0.1", "::1"):
@@ -614,8 +615,7 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
             pkey = None
             if details.get("ssh_pkey"):
                 pkey = paramiko.RSAKey.from_private_key(io.StringIO(details["ssh_pkey"]))
-            client = paramiko.SSHClient()
-            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client = create_verified_ssh_client()
             client.connect(hostname=host, port=int(details.get("port", 22)),
                            username=details.get("username", ""),
                            password=details.get("password") or None,
@@ -743,8 +743,10 @@ def fetch_columns(db_type: str, details: dict, table_name: str):
 
     table_stripped = table_name.strip()
     is_query = table_stripped.lower().startswith("select") or (table_stripped.startswith("(") and "select" in table_stripped.lower())
-    
+
     if is_query:
+        from app.services.db_helper import assert_read_only_sql
+        assert_read_only_sql(table_stripped)
         query_str = table_stripped if table_stripped.startswith("(") else f"({table_stripped})"
         with ssh_tunnel_context(db_type, details) as local_port:
             url = get_sqlalchemy_url(db_type, details, local_port)
@@ -827,6 +829,7 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
     if db_type_lower == "sftp":
         try:
             import io, paramiko, pandas as pd
+            from app.core.ssh import create_verified_ssh_client
             in_docker = os.path.exists("/.dockerenv") or os.environ.get("RUNNING_IN_DOCKER", "").lower() in ("1", "true", "yes")
             host = details.get("host", "")
             if in_docker and host in ("localhost", "127.0.0.1", "::1"):
@@ -834,8 +837,7 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
             pkey = None
             if details.get("ssh_pkey"):
                 pkey = paramiko.RSAKey.from_private_key(io.StringIO(details["ssh_pkey"]))
-            client = paramiko.SSHClient()
-            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            client = create_verified_ssh_client()
             client.connect(hostname=host, port=int(details.get("port", 22)),
                            username=details.get("username", ""),
                            password=details.get("password") or None,
@@ -911,8 +913,10 @@ def fetch_columns_with_types(db_type: str, details: dict, table_name: str) -> li
 
     table_stripped = table_name.strip()
     is_query = table_stripped.lower().startswith("select") or (table_stripped.startswith("(") and "select" in table_stripped.lower())
-    
+
     if is_query:
+        from app.services.db_helper import assert_read_only_sql
+        assert_read_only_sql(table_stripped)
         query_str = table_stripped if table_stripped.startswith("(") else f"({table_stripped})"
         with ssh_tunnel_context(db_type, details) as local_port:
             url = get_sqlalchemy_url(db_type, details, local_port)
@@ -957,7 +961,7 @@ def fetch_columns_metadata(db_type: str, details: dict, table_name: str):
     """
     columns = fetch_columns(db_type, details, table_name)
     res = []
-    
+
     # Simple regex rules to auto-detect PII labels
     for col in columns:
         col_lower = col.lower()
@@ -976,7 +980,7 @@ def fetch_columns_metadata(db_type: str, details: dict, table_name: str):
             pii_tag = "ADDRESS"
         elif "gender" in col_lower or "sex" in col_lower or "demographic" in col_lower:
             pii_tag = "DEMOGRAPHIC"
-            
+
         res.append({
             "name": col,
             "pii_tag": pii_tag,

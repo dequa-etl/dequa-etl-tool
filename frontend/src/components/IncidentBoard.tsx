@@ -1831,7 +1831,8 @@ const IncidentCard: React.FC<IncidentCardProps> = ({
                 e.stopPropagation();
                 onToggleSelect(prev => {
                   const n = new Set(prev);
-                  n.has(incident.id) ? n.delete(incident.id) : n.add(incident.id);
+                  if (n.has(incident.id)) n.delete(incident.id)
+                  else n.add(incident.id)
                   return n;
                 });
               }}

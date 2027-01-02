@@ -3320,7 +3320,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                       if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
                         try {
                           return JSON.stringify(JSON.parse(trimmed), null, 2);
-                        } catch (e) {
+                        } catch {
                           return val;
                         }
                       }
@@ -3349,7 +3349,7 @@ export const DataConnections: React.FC<DataConnectionsProps> = ({ currentUser, e
                       if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
                         try {
                           textToCopy = JSON.stringify(JSON.parse(trimmed), null, 2);
-                        } catch (e) {
+                        } catch {
                           textToCopy = val;
                         }
                       } else {

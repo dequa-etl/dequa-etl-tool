@@ -67,7 +67,7 @@ export const SyntheticDataStudio: React.FC = () => {
         const data = await res.json();
         setGeneratedData(data.dataset || []);
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to generate synthetic data');
     } finally {
       setLoading(false);
@@ -108,7 +108,7 @@ export const SyntheticDataStudio: React.FC = () => {
         setIsChaosApplied(true);
         toast.success('Chaos engineering recipe applied!');
       }
-    } catch (err) {
+    } catch {
       toast.error('Failed to apply chaos mutations');
     } finally {
       setChaosLoading(false);
