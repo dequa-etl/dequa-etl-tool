@@ -21,6 +21,31 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
+_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _validate_table_name(table_name: str) -> str:
+    """
+    Allow only simple identifiers: table or schema.table.
+    Reject query-like input and any characters outside [A-Za-z0-9_].
+    """
+    if not isinstance(table_name, str):
+        raise ValueError("Invalid table name")
+
+    value = table_name.strip()
+    if not value:
+        raise ValueError("Invalid table name")
+
+    parts = value.split(".")
+    if len(parts) not in (1, 2):
+        raise ValueError("Invalid table name")
+
+    for part in parts:
+        if not _SAFE_IDENTIFIER_RE.match(part):
+            raise ValueError("Invalid table name")
+
+    return value
+
 SEMANTIC_PATTERNS = [
     ("email", re.compile(r"^[\w.+-]+@[\w-]+\.[\w.-]+$")),
     ("url", re.compile(r"^https?://", re.IGNORECASE)),
@@ -41,6 +66,7 @@ PII_COLUMN_HINTS = re.compile(
 
 def _load_sample_df(conn_model, table_name: str, limit: int = 5000) -> pd.DataFrame:
     """Load up to `limit` rows from any supported connection type into pandas."""
+    table_name = _validate_table_name(table_name)
     db_type = (conn_model.db_type or "").lower()
 
     if db_type == "api":
@@ -74,6 +100,7 @@ def _load_sample_df(conn_model, table_name: str, limit: int = 5000) -> pd.DataFr
 
 
 def _count_rows(conn_model, table_name: str) -> Optional[int]:
+    table_name = _validate_table_name(table_name)
     db_type = (conn_model.db_type or "").lower()
     try:
         if db_type == "file":
@@ -117,6 +144,7 @@ def _infer_semantic_type(col_name: str, values: List[str]) -> Optional[str]:
 
 def profile_table(conn_model, table_name: str, sample_limit: int = 5000) -> Dict[str, Any]:
     """AT1: Build a column-by-column statistical profile of a table."""
+    table_name = _validate_table_name(table_name)
     df = _load_sample_df(conn_model, table_name, sample_limit)
     total_rows = _count_rows(conn_model, table_name)
     sampled = len(df)
