@@ -477,6 +477,14 @@ class DataContractService:
                     return {"violations": [{"type": "CONFIG_ERROR", "message": "Unsupported database type"}], "warnings": []}
 
                 engine = create_engine(url)
+                parts = table_name.split(".")
+                from sqlalchemy import MetaData, Table, func, or_, select
+                reflected_table = Table(
+                    parts[-1],
+                    MetaData(),
+                    schema=parts[0] if len(parts) == 2 else None,
+                    autoload_with=engine,
+                )
 
                 for rule in quality_rules:
                     rule_type = rule.get("type")
@@ -524,11 +532,15 @@ class DataContractService:
                         if max_val is not None:
                             where_clauses.append(f'{quoted_column} > :max_val')
                         if where_clauses:
-                            sql = f'SELECT COUNT(*) FROM {quoted_table} WHERE {" OR ".join(where_clauses)}'
+                            column_expression = reflected_table.c[str(column)]
+                            range_predicates = []
+                            if min_val is not None:
+                                range_predicates.append(column_expression < min_val)
+                            if max_val is not None:
+                                range_predicates.append(column_expression > max_val)
                             with engine.connect() as connection:
                                 out_of_range = connection.execute(
-                                    sa_text(sql),
-                                    {"min_val": min_val, "max_val": max_val},
+                                    select(func.count()).select_from(reflected_table).where(or_(*range_predicates))
                                 ).scalar()
                             if out_of_range > 0:
                                 violations.append({
