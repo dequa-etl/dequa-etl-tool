@@ -93,7 +93,11 @@ class VisualCanvasService:
         execution_steps = []
 
         try:
-            allowed_tables = {str(t).strip() for t in (get_public_tables(db) or []) if str(t).strip()}
+            allowed_tables = {
+                str(t.get("table_name", "")).strip()
+                for t in (get_public_tables() or [])
+                if isinstance(t, dict) and str(t.get("table_name", "")).strip()
+            }
             for i, node in enumerate(nodes):
                 step_start = time.time()
                 ntype = node.get("type", "transform")
