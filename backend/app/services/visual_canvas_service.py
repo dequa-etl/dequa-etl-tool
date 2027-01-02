@@ -6,7 +6,7 @@ Executes interactive DAGs against live PostgreSQL tables and connections.
 from typing import Any, Dict, List, Optional
 import re
 import time
-from sqlalchemy import text
+from sqlalchemy import text, MetaData, Table, select, func
 from app.services.db_helper import get_db_session, execute_raw_sql, get_public_tables
 from app.database import models
 
@@ -107,11 +107,22 @@ class VisualCanvasService:
 
                 if ntype == "source" and table_name:
                     try:
-                        from app.services.validation_engine import _qt
                         table_name_str = str(table_name).strip()
                         if (not self._is_safe_table_identifier(table_name_str)) or (table_name_str not in allowed_tables):
                             raise ValueError(f"Invalid or unauthorized table name: {table_name_str}")
-                        res = db.execute(text(f"SELECT COUNT(*) FROM {_qt(table_name_str, 'postgresql')}")).scalar()
+
+                        schema_name = None
+                        table_only = table_name_str
+                        if "." in table_name_str:
+                            schema_name, table_only = table_name_str.split(".", 1)
+
+                        table_obj = Table(
+                            table_only,
+                            MetaData(),
+                            schema=schema_name,
+                            autoload_with=db.bind
+                        )
+                        res = db.execute(select(func.count()).select_from(table_obj)).scalar()
                         rows_processed = int(res or 0)
                         log_msg = f"Extracted {rows_processed} live records from PostgreSQL table [{table_name}]."
                     except Exception as err:
